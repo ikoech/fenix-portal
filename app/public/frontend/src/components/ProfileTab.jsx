@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { changePassword, updateMember, uploadMemberPhoto } from '../api/members'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
 import '../css/ProfileTab.css'
 
 import { WP_API } from '../api/config'
@@ -192,14 +193,14 @@ function ProfileTab({ user, onPasswordChanged }) {
   }
 
   if (loading) {
-    return <p className="profile-loading">Laddar profil...</p>
+    return <LoadingIndicator />
   }
 
   if (error && !profile) {
     return (
       <section className="profile-section">
         <h2>Min profil</h2>
-        <p className="error-msg" role="alert">{error}</p>
+        <ErrorMessage>{error}</ErrorMessage>
       </section>
     )
   }
@@ -208,7 +209,7 @@ function ProfileTab({ user, onPasswordChanged }) {
     return (
       <section className="profile-section">
         <h2>Min profil</h2>
-        <p className="error-msg" role="alert">Profilen är inte tillgänglig. Ladda om sidan och försök igen.</p>
+        <ErrorMessage>Profilen är inte tillgänglig. Ladda om sidan och försök igen.</ErrorMessage>
       </section>
     )
   }
@@ -218,7 +219,7 @@ function ProfileTab({ user, onPasswordChanged }) {
   return (
     <section className="profile-section">
       <h2>{editMode ? 'Redigera profil' : 'Min profil'}</h2>
-      {error && <p className="error-msg" role="alert">{error}</p>}
+      <ErrorMessage>{error}</ErrorMessage>
       {success && <p className="success-msg" role="status">{success}</p>}
 
       {editMode ? (
@@ -421,7 +422,7 @@ function ProfileTab({ user, onPasswordChanged }) {
       <form className="password-form" onSubmit={savePassword}>
         <h3>Byt lösenord</h3>
         <p>När du har bytt lösenord behöver du logga in igen.</p>
-        {passwordError && <p className="error-msg" role="alert">{passwordError}</p>}
+        <ErrorMessage>{passwordError}</ErrorMessage>
         <div className="form-group">
           <label htmlFor="profile-current-password">Nuvarande lösenord</label>
           <input

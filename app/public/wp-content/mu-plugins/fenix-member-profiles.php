@@ -200,7 +200,7 @@ function fenix_restrict_public_user_rest_api( $result, $server, WP_REST_Request 
 	if ( ! is_user_logged_in() ) {
 		return new WP_Error(
 			'fenix_private_user_directory',
-			'Authentication is required to access user records.',
+			'Du måste vara inloggad för att komma åt medlemsuppgifter.',
 			array( 'status' => 401 )
 		);
 	}
@@ -208,7 +208,7 @@ function fenix_restrict_public_user_rest_api( $result, $server, WP_REST_Request 
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return new WP_Error(
 			'fenix_forbidden_user_directory',
-			'You are not allowed to access user records.',
+			'Du har inte behörighet att komma åt medlemsuppgifter.',
 			array( 'status' => 403 )
 		);
 	}
@@ -283,7 +283,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	if ( ! $user ) {
 		return new WP_Error(
 			'fenix_member_not_found',
-			'The member does not exist.',
+			'Medlemmen finns inte.',
 			array( 'status' => 404 )
 		);
 	}
@@ -292,7 +292,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	if ( ! is_array( $params ) ) {
 		return new WP_Error(
 			'fenix_invalid_profile',
-			'Profile data must be a JSON object.',
+			'Profildata måste skickas som ett JSON-objekt.',
 			array( 'status' => 400 )
 		);
 	}
@@ -300,7 +300,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	if ( array_key_exists( 'acf', $params ) && ! is_array( $params['acf'] ) ) {
 		return new WP_Error(
 			'fenix_invalid_profile_fields',
-			'Profile fields must be a JSON object.',
+			'Profilfälten måste skickas som ett JSON-objekt.',
 			array( 'status' => 400 )
 		);
 	}
@@ -310,7 +310,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( array_key_exists( $field, $params ) && ! is_string( $params[ $field ] ) ) {
 			return new WP_Error(
 				'fenix_invalid_profile_value',
-				sprintf( '%s must be text.', ucfirst( $field ) ),
+				sprintf( '%s måste vara text.', 'name' === $field ? 'Namn' : 'E-post' ),
 				array( 'status' => 400 )
 			);
 		}
@@ -320,7 +320,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( array_key_exists( $field, $acf ) && ! is_scalar( $acf[ $field ] ) ) {
 			return new WP_Error(
 				'fenix_invalid_profile_value',
-				sprintf( '%s must be text.', ucfirst( str_replace( '_', ' ', $field ) ) ),
+				'Profilfältet måste vara text.',
 				array( 'status' => 400 )
 			);
 		}
@@ -330,7 +330,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	if ( false === $deputy_length || $deputy_length > 200 ) {
 			return new WP_Error(
 				'fenix_invalid_profile_value',
-				'Deputy must be at most 200 characters.',
+				'Ersättaren får innehålla högst 200 tecken.',
 				array( 'status' => 400 )
 			);
 		}
@@ -347,7 +347,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( false === $characters || false === $surrogates || $characters + $surrogates > 1000 ) {
 			return new WP_Error(
 				'fenix_invalid_profile_value',
-				sprintf( '%s must contain valid text of at most 1000 characters.', ucfirst( str_replace( '_', ' ', $field ) ) ),
+				'Fältet får innehålla högst 1000 tecken giltig text.',
 				array( 'status' => 400 )
 			);
 		}
@@ -361,7 +361,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( '' === $name ) {
 			return new WP_Error(
 				'fenix_invalid_name',
-				'Name cannot be empty.',
+				'Namnet får inte vara tomt.',
 				array( 'status' => 400 )
 			);
 		}
@@ -373,7 +373,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( ! is_email( $email ) ) {
 			return new WP_Error(
 				'fenix_invalid_email',
-				'Enter a valid email address.',
+				'Ange en giltig e-postadress.',
 				array( 'status' => 400 )
 			);
 		}
@@ -383,7 +383,11 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	if ( count( $update ) > 1 ) {
 		$result = wp_update_user( $update );
 		if ( is_wp_error( $result ) ) {
-			return $result;
+			return new WP_Error(
+				'fenix_profile_save_failed',
+				'Kunde inte uppdatera profiluppgifterna.',
+				array( 'status' => 400 )
+			);
 		}
 	}
 
@@ -405,7 +409,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		if ( get_user_meta( $user_id, $field, true ) !== $value ) {
 			return new WP_Error(
 				'fenix_profile_save_failed',
-				sprintf( 'Could not save %s.', str_replace( '_', ' ', $field ) ),
+				'Kunde inte spara ett profilfält.',
 				array( 'status' => 500 )
 			);
 		}
@@ -432,7 +436,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 	if ( ! get_userdata( $user_id ) ) {
 		return new WP_Error(
 			'fenix_member_not_found',
-			'The member does not exist.',
+			'Medlemmen finns inte.',
 			array( 'status' => 404 )
 		);
 	}
@@ -441,14 +445,14 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 	if ( ! is_array( $file ) || empty( $file['tmp_name'] ) ) {
 		return new WP_Error(
 			'fenix_photo_required',
-			'Choose an image to upload.',
+			'Välj en bild att ladda upp.',
 			array( 'status' => 400 )
 		);
 	}
 	if ( ! empty( $file['error'] ) ) {
 		return new WP_Error(
 			'fenix_photo_upload_failed',
-			'The image could not be uploaded.',
+			'Bilden kunde inte laddas upp.',
 			array( 'status' => 400 )
 		);
 	}
@@ -457,7 +461,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 	if ( empty( $file['size'] ) || (int) $file['size'] > $max_size ) {
 		return new WP_Error(
 			'fenix_photo_too_large',
-			'The image must be no larger than 5 MB.',
+			'Bilden får vara högst 5 MB.',
 			array( 'status' => 400 )
 		);
 	}
@@ -479,7 +483,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 	if ( empty( $filetype['type'] ) || empty( $filetype['ext'] ) ) {
 		return new WP_Error(
 			'fenix_invalid_photo_type',
-			'Use a JPG, PNG, GIF or WebP image.',
+			'Använd en JPG-, PNG-, GIF- eller WebP-bild.',
 			array( 'status' => 400 )
 		);
 	}
@@ -488,7 +492,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 	if ( isset( $uploaded['error'] ) ) {
 		return new WP_Error(
 			'fenix_photo_upload_failed',
-			$uploaded['error'],
+			'Bilden kunde inte laddas upp. Kontrollera filen och försök igen.',
 			array( 'status' => 400 )
 		);
 	}
@@ -506,7 +510,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 		wp_delete_file( $uploaded['file'] );
 		return new WP_Error(
 			'fenix_photo_save_failed',
-			'The uploaded image could not be saved.',
+			'Den uppladdade bilden kunde inte sparas.',
 			array( 'status' => 500 )
 		);
 	}
@@ -521,7 +525,7 @@ function fenix_upload_member_photo( WP_REST_Request $request ) {
 		wp_delete_attachment( $attachment_id, true );
 		return new WP_Error(
 			'fenix_photo_save_failed',
-			'The profile image could not be assigned.',
+			'Profilbilden kunde inte kopplas till profilen.',
 			array( 'status' => 500 )
 		);
 	}
@@ -545,7 +549,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	) {
 		return new WP_Error(
 			'fenix_invalid_password_request',
-			'Enter your current password and a new password.',
+			'Ange ditt nuvarande lösenord och ett nytt lösenord.',
 			array( 'status' => 400 )
 		);
 	}
@@ -555,7 +559,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	if ( ! $user || ! wp_check_password( $params['current_password'], $user->user_pass, $user_id ) ) {
 		return new WP_Error(
 			'fenix_incorrect_current_password',
-			'Your current password is incorrect.',
+			'Ditt nuvarande lösenord är felaktigt.',
 			array( 'status' => 403 )
 		);
 	}
@@ -564,7 +568,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	if ( false === $password_length || $password_length < 8 ) {
 		return new WP_Error(
 			'fenix_weak_password',
-			'Your new password must be at least 8 characters.',
+			'Ditt nya lösenord måste innehålla minst 8 tecken.',
 			array( 'status' => 400 )
 		);
 	}
@@ -572,7 +576,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	if ( wp_check_password( $params['new_password'], $user->user_pass, $user_id ) ) {
 		return new WP_Error(
 			'fenix_password_unchanged',
-			'Your new password must be different from your current password.',
+			'Ditt nya lösenord måste skilja sig från ditt nuvarande lösenord.',
 			array( 'status' => 400 )
 		);
 	}
@@ -582,7 +586,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	if ( get_user_meta( $user_id, 'fenix_password_token_version', true ) !== $version ) {
 		return new WP_Error(
 			'fenix_password_session_update_failed',
-			'Could not update your session security. Please try again.',
+			'Kunde inte uppdatera sessionssäkerheten. Försök igen.',
 			array( 'status' => 500 )
 		);
 	}
@@ -592,7 +596,7 @@ function fenix_change_member_password( WP_REST_Request $request ) {
 	if ( ! $updated_user || ! wp_check_password( $params['new_password'], $updated_user->user_pass, $user_id ) ) {
 		return new WP_Error(
 			'fenix_password_update_failed',
-			'Could not update your password. Please try again.',
+			'Kunde inte uppdatera ditt lösenord. Försök igen.',
 			array( 'status' => 500 )
 		);
 	}

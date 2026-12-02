@@ -4,9 +4,12 @@ import { fetchMembers } from '../api/members'
 import { WP_API } from '../api/config'
 import { formatACFDate } from '../utils/date'
 import { groupEventsByDate } from '../utils/eventRoster'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
+import { useConfirmDialog } from './ConfirmDialog'
 import '../css/EventsTab.css'
 
 function EventsTab({ user, onRequireLogin }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
   const isAdmin = user?.id === 1 || user?.roles?.includes('administrator')
   const [events, setEvents] = useState([])
   const [search, setSearch] = useState('')
@@ -20,6 +23,7 @@ function EventsTab({ user, onRequireLogin }) {
   const [guestEmails, setGuestEmails] = useState({})
   const [guestCompanies, setGuestCompanies] = useState({})
   const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [busy, setBusy] = useState(null)
   const [newTitle, setNewTitle] = useState('')
@@ -57,6 +61,7 @@ function EventsTab({ user, onRequireLogin }) {
 
     async function loadEvents() {
       setError(null)
+      setLoading(true)
       try {
         const data = await fetchEvents()
         if (!isCurrent) return
@@ -85,6 +90,8 @@ function EventsTab({ user, onRequireLogin }) {
         setAttendees(summary.attendees)
       } catch (err) {
         if (isCurrent) setError(err.message)
+      } finally {
+        if (isCurrent) setLoading(false)
       }
     }
 
@@ -156,7 +163,13 @@ function EventsTab({ user, onRequireLogin }) {
       onRequireLogin()
       return
     }
-    if (!window.confirm('Vill du avboka din anmälan till detta event?')) return
+    const confirmed = await confirm({
+      title: 'Avboka anmälan?',
+      message: 'Vill du avboka din anmälan till detta event?',
+      confirmLabel: 'Avboka',
+      danger: true
+    })
+    if (!confirmed) return
     setBusy(eventId)
     setError(null)
     try {
@@ -405,6 +418,8 @@ function EventsTab({ user, onRequireLogin }) {
   }
 
   return (
+    <>
+    {confirmDialog}
     <section className="events-section">
       <div className="events-header">
         <h2>Evenemang</h2>
@@ -472,9 +487,11 @@ function EventsTab({ user, onRequireLogin }) {
         </form>
       )}
 
-      {error && <p className="error-msg">{error}</p>}
+      <ErrorMessage>{error}</ErrorMessage>
 
-      {events.length === 0 ? (
+      {loading ? (
+        <LoadingIndicator />
+      ) : events.length === 0 ? (
         <p>Inga evenemang hittades.</p>
       ) : filteredEvents.length === 0 ? (
         <p className="events-empty">Inga evenemang matchar din sökning.</p>
@@ -499,6 +516,7 @@ function EventsTab({ user, onRequireLogin }) {
         </div>
       )}
     </section>
+    </>
   )
 }
 

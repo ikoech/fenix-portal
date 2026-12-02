@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listApplications, reviewApplication } from '../api/applications'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
+import { useConfirmDialog } from './ConfirmDialog'
 import '../css/ApplicationsAdmin.css'
 
 const fieldLabels = [
@@ -23,6 +25,7 @@ const stateLabels = {
 }
 
 function ApplicationsAdmin() {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
   const [applications, setApplications] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(null)
@@ -55,7 +58,13 @@ function ApplicationsAdmin() {
       : action === 'reject'
         ? 'Avvisa ansökan?'
         : 'Försök skicka beskedet igen?'
-    if (!window.confirm(message)) return
+    const confirmed = await confirm({
+      title: 'Bekräfta ansökan',
+      message,
+      confirmLabel: action === 'reject' ? 'Avvisa' : action === 'approve' ? 'Godkänn' : 'Skicka igen',
+      danger: action === 'reject'
+    })
+    if (!confirmed) return
     setBusy(id)
     setError('')
     try {
@@ -70,10 +79,12 @@ function ApplicationsAdmin() {
   }
 
   return (
+    <>
+    {confirmDialog}
     <section className="applications-admin" aria-labelledby="applications-heading">
       <h3 id="applications-heading">Medlemsansökningar</h3>
-      {error && <p className="error-msg" role="alert">{error}</p>}
-      {loading && <p role="status">Laddar ansökningar...</p>}
+      <ErrorMessage>{error}</ErrorMessage>
+      {loading && <LoadingIndicator />}
       {!loading && error && <button type="button" onClick={refresh} disabled={busy !== null}>Uppdatera listan</button>}
       {!loading && !error && applications.length === 0 && <p>Inga ansökningar ännu.</p>}
       {applications.map(application => (
@@ -106,6 +117,7 @@ function ApplicationsAdmin() {
         </article>
       ))}
     </section>
+    </>
   )
 }
 

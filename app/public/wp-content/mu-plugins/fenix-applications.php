@@ -194,7 +194,20 @@ function fenix_submit_application( WP_REST_Request $request ) {
 			wp_delete_post( $id, true );
 			return fenix_application_error( 'fenix_application_save', 'Ansökan kunde inte sparas. Försök igen.', 500 );
 		}
-		return new WP_REST_Response( array( 'message' => 'Din ansökan har skickats.' ), 201 );
+		$first_name = (string) $values['fornamn'];
+		$email      = (string) $values['e-postadress'];
+		$subject    = 'Vi har tagit emot din medlemsansökan';
+		$message    = "Hej {$first_name},\n\nTack för din ansökan till Affärsnätverket Fenix. Vi har tagit emot den och återkommer normalt inom 2–4 veckor.\n\nAlla ansökningar behandlas individuellt. Om du godkänns får du ett separat e-postmeddelande med nästa steg.\n\nMed vänliga hälsningar,\nAffärsnätverket Fenix";
+		$email_sent = wp_mail( $email, $subject, $message );
+		update_post_meta( $id, '_fenix_application_confirmation_mail', $email_sent ? 'sent' : 'failed' );
+
+		return new WP_REST_Response(
+			array(
+				'message'          => 'Din ansökan har skickats. Vi återkommer normalt inom 2–4 veckor.',
+				'confirmation_sent' => (bool) $email_sent,
+			),
+			201
+		);
 	} );
 }
 

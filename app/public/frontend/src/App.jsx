@@ -7,8 +7,6 @@ import MembersTab from './components/MembersTab'
 import TfaTab from './components/TfaTab'
 import DocumentTab from './components/DocumentsTab'
 import ContactPage from './components/ContactPage'
-import IntegrityPolicyPage from './components/IntegrityPolicyPage'
-import BylawsPage from './components/BylawsPage'
 import Header from './components/Header'
 import Footer from './components/Footer'
 import AdminTab from './components/AdminTab'
@@ -16,6 +14,7 @@ import { fetchUserProfile } from './api/auth'
 import StartPage from './components/StartPage'
 import ApplicationPage from './components/ApplicationPage'
 import GuestApplication from './components/GuestApplication'
+import { ErrorMessage, LoadingIndicator } from './components/StatusMessages'
 import './App.css'
 
 function getInitialTab() {
@@ -24,8 +23,19 @@ function getInitialTab() {
   const pathname = window.location.pathname.replace(/\/+$/, '')
   if (!tabParam && pathname === '/bli-medlem') return 'application'
   if (!tabParam && pathname === '/gastanmalan') return 'guest-application'
-  const validTabs = ['start', 'events', 'profile', 'admin', 'members', 'tfa', 'Documents', 'contact', 'integrity-policy', 'bylaws', 'application', 'guest-application']
+  const validTabs = ['start', 'events', 'profile', 'admin', 'members', 'tfa', 'Documents', 'contact', 'application', 'guest-application']
   return tabParam && validTabs.includes(tabParam) ? tabParam : 'start'
+}
+
+function tabUrl(tab) {
+  const url = new URL(window.location.href)
+  if (tab === 'start') {
+    url.searchParams.delete('tab')
+  } else {
+    url.searchParams.set('tab', tab)
+  }
+  if (tab !== 'admin') url.searchParams.delete('section')
+  return `${url.pathname}${url.search}${url.hash}`
 }
 
 function App() {
@@ -35,6 +45,19 @@ function App() {
   const [activeTab, setActiveTab] = useState(getInitialTab)
   const [showLogin, setShowLogin] = useState(false)
   const [loginNotice, setLoginNotice] = useState('')
+
+  const changeTab = tab => {
+    setActiveTab(tab)
+    if (getInitialTab() === tab) return
+
+    window.history.pushState({ tab }, '', tabUrl(tab))
+  }
+
+  useEffect(() => {
+    const handlePopState = () => setActiveTab(getInitialTab())
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   // Restore session on load
   useEffect(() => {
@@ -56,7 +79,7 @@ function App() {
         if (cancelled) return
         sessionStorage.removeItem('fenix_user')
         sessionStorage.removeItem('fenix_auth')
-        setError(`Your session could not be restored. Please sign in again. ${err.message}`)
+        setError(`Din session kunde inte återställas. Logga in igen. ${err.message}`)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -87,7 +110,7 @@ function App() {
   // Handle logout
   const handleLogout = () => {
     setUser(null)
-    setActiveTab('start')
+    changeTab('start')
     sessionStorage.removeItem('fenix_user')
     sessionStorage.removeItem('fenix_auth')
   }
@@ -98,7 +121,7 @@ function App() {
     setShowLogin(true)
   }
 
-  if (loading) return <div className="status">Loading...</div>
+  if (loading) return <LoadingIndicator />
 
   const isAdmin = user?.id === 1 || user?.roles?.includes('administrator')
 
@@ -109,21 +132,19 @@ function App() {
         onLogout={handleLogout}
         showTabs={!!user}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={changeTab}
         isAdmin={isAdmin}
         showPublicTabs={!user}
         onRequestLogin={() => setShowLogin(true)}
       />
 
-      <main className={activeTab === 'integrity-policy' ? 'main--integrity-policy' : activeTab === 'members' ? 'main--members' : activeTab === 'guest-application' ? 'main--guest-application' : undefined}>
-        {error && !showLogin && <p className="error-msg" role="alert">{error}</p>}
+      <main className={activeTab === 'members' ? 'main--members' : activeTab === 'guest-application' ? 'main--guest-application' : undefined}>
+        {error && !showLogin && <ErrorMessage>{error}</ErrorMessage>}
         {activeTab === 'events' && (
           <EventsTab user={user} onRequireLogin={() => setShowLogin(true)} />
         )}
         {activeTab === 'members' && <MembersTab />}
         {activeTab === 'contact' && <ContactPage />}
-        {activeTab === 'integrity-policy' && <IntegrityPolicyPage />}
-        {activeTab === 'bylaws' && <BylawsPage />}
         {activeTab === 'application' && <ApplicationPage />}
         {activeTab === 'guest-application' && <GuestApplication />}
         {user && activeTab === 'admin' && <AdminTab user={user} />}
@@ -152,13 +173,13 @@ function App() {
             className="modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Member login"
+            aria-label="Medlemsinloggning"
             onClick={event => event.stopPropagation()}
           >
             <button
               className="modal-close"
               onClick={() => setShowLogin(false)}
-              aria-label="Close login"
+              aria-label="Stäng inloggningen"
             >
               ×
             </button>

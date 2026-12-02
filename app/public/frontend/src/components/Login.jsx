@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ErrorMessage } from './StatusMessages'
 import '../css/Login.css'
 
 function Login({ onLogin, error }) {
@@ -13,11 +14,11 @@ function Login({ onLogin, error }) {
 
   return (
     <section className="login-section">
-      <h2>Member Login</h2>
-      {error && <p className="error-msg">{error}</p>}
+      <h2>Medlemsinloggning</h2>
+      <ErrorMessage>{error}</ErrorMessage>
       <form onSubmit={handleSubmit}>
         <label>
-          Username or email
+          Användarnamn eller e-post
           <input
             type="text"
             value={username}
@@ -26,7 +27,7 @@ function Login({ onLogin, error }) {
           />
         </label>
         <label>
-          Password
+          Lösenord
           <input
             type="password"
             value={password}
@@ -34,7 +35,7 @@ function Login({ onLogin, error }) {
             required
           />
         </label>
-        <button type="submit" className="btn btn-login">Log in</button>
+        <button type="submit" className="btn btn-login">Logga in</button>
       </form>
     </section>
   )

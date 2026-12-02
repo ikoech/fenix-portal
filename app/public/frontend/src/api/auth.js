@@ -1,4 +1,4 @@
-import { WP_API as API_BASE, JWT_API as JWT_API_BASE } from './config'
+import { WP_API as API_BASE, JWT_API as JWT_API_BASE } from './config.js'
 
 export function getAuthHeader(token) {
   return `Bearer ${token}`
@@ -7,7 +7,15 @@ export function getAuthHeader(token) {
 async function readResponse(res, failureMessage) {
   const data = await res.json().catch(() => null)
   if (!res.ok) {
-    throw new Error(data?.message || `${failureMessage} (${res.status})`)
+    const messages = {
+      jwt_auth_invalid_username: 'Okänt användarnamn. Kontrollera igen eller använd din e-postadress.',
+      jwt_auth_incorrect_password: 'Lösenordet är felaktigt. Försök igen.',
+      jwt_auth_invalid_email: 'Okänd e-postadress. Kontrollera adressen och försök igen.',
+      jwt_auth_failed: 'Inloggningen misslyckades. Kontrollera dina uppgifter och försök igen.',
+      '[jwt_auth] invalid_username': 'Okänt användarnamn. Kontrollera igen eller använd din e-postadress.',
+      '[jwt_auth] incorrect_password': 'Lösenordet är felaktigt. Försök igen.',
+    }
+    throw new Error(messages[data?.code] || `${failureMessage} (${res.status})`)
   }
   return data
 }
@@ -23,9 +31,9 @@ export async function login(identifier, password) {
       password
     })
   })
-  const tokenData = await readResponse(tokenRes, 'Login failed')
+  const tokenData = await readResponse(tokenRes, 'Inloggningen misslyckades')
   if (typeof tokenData?.token !== 'string' || !tokenData.token) {
-    throw new Error('Login response did not include a JWT.')
+    throw new Error('Inloggningen returnerade inga giltiga behörighetsuppgifter.')
   }
 
   const authHeader = getAuthHeader(tokenData.token)
@@ -37,9 +45,9 @@ export async function fetchUserProfile(authHeader) {
   const res = await fetch(`${API_BASE}/users/me?context=edit`, {
     headers: { 'Authorization': authHeader }
   })
-  const user = await readResponse(res, 'Failed to fetch profile')
+  const user = await readResponse(res, 'Kunde inte hämta profilen')
   if (!user || typeof user !== 'object' || typeof user.id !== 'number') {
-    throw new Error('The profile response was invalid.')
+    throw new Error('Profilsvaret var ogiltigt.')
   }
   return user
 }

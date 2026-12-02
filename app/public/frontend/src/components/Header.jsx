@@ -82,7 +82,7 @@ function Header({
             <div className="header-menu" ref={menuRef}>
               <button
                 ref={menuButtonRef}
-                className={`tab header-menu-toggle${['contact', 'integrity-policy', 'tfa', 'Documents'].includes(activeTab) ? ' active' : ''}`}
+                className={`tab header-menu-toggle${['contact', 'tfa', 'Documents'].includes(activeTab) ? ' active' : ''}`}
                 type="button"
                 aria-label={menuOpen ? 'Close additional navigation options' : 'Open additional navigation options'}
                 aria-expanded={menuOpen}
@@ -104,13 +104,6 @@ function Header({
                   onClick={() => selectTab('contact')}
                 >
                   Kontakta oss
-                </button>
-                <button
-                  className={`tab ${activeTab === 'integrity-policy' ? 'active' : ''}`}
-                  type="button"
-                  onClick={() => selectTab('integrity-policy')}
-                >
-                  Integritetspolicy
                 </button>
                 {user && (
                   <>

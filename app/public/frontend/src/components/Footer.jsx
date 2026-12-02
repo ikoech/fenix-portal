@@ -52,13 +52,10 @@ function Footer() {
             <h3>Medlemsportalen</h3>
             <ul>
               <li>
+                <a href="/portal?tab=events">Evenemang</a>
+              </li>
+              <li>
                 <a href="/portal?tab=members">Medlemmar</a>
-              </li>
-              <li>
-                <a href="?tab=integrity-policy">Integritetspolicy</a>
-              </li>
-              <li>
-                <a href="?tab=bylaws">Stadgar</a>
               </li>
             </ul>
           </div>
@@ -66,9 +63,6 @@ function Footer() {
           <div className="footer-column">
             <h3>Information</h3>
             <ul>
-              <li>
-                <a href="/om-fenix">Om Fenix</a>
-              </li>
               <li>
                 <a href="/portal?tab=contact">Kontakta oss</a>
               </li>

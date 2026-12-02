@@ -3,6 +3,8 @@ import { updateEvent, deleteEvent, fetchAllWithCount } from '../api/admin'
 import { updateMember, deleteMember } from '../api/members'
 import { WP_API, FENIX_API } from '../api/config'
 import ApplicationsAdmin from './ApplicationsAdmin'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
+import { useConfirmDialog } from './ConfirmDialog'
 import '../css/AdminTab.css'
 
 function getCreateMemberError(error, username, email) {
@@ -28,12 +30,21 @@ function normalizeUsername(value) {
     .trim()
 }
 
+const ADMIN_SECTIONS = ['overview', 'members', 'events', 'applications']
+
+function getAdminSection() {
+  const section = new URLSearchParams(window.location.search).get('section')
+  return ADMIN_SECTIONS.includes(section) ? section : 'overview'
+}
+
 function AdminTab({ user }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
   const [stats, setStats] = useState(null)
   const [members, setMembers] = useState([])
   const [events, setEvents] = useState([])
   const [error, setError] = useState(null)
-  const [activeSection, setActiveSection] = useState('overview')
+  const [loading, setLoading] = useState(true)
+  const [activeSection, setActiveSection] = useState(getAdminSection)
   const [editingMember, setEditingMember] = useState(null)
   const [editingEvent, setEditingEvent] = useState(null)
   const [showAddMember, setShowAddMember] = useState(false)
@@ -60,8 +71,29 @@ function AdminTab({ user }) {
     if (!isAdmin) return
     loadAdminData()
   }, [user])
+
+  useEffect(() => {
+    const handlePopState = () => setActiveSection(getAdminSection())
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const changeSection = section => {
+    setActiveSection(section)
+    if (section === getAdminSection()) return
+
+    const url = new URL(window.location.href)
+    if (section === 'overview') url.searchParams.delete('section')
+    else url.searchParams.set('section', section)
+    window.history.pushState(
+      { tab: 'admin', section },
+      '',
+      `${url.pathname}${url.search}${url.hash}`
+    )
+  }
   // Load admin data from API
   async function loadAdminData() {
+    setLoading(true)
     try {
       const authHeader = sessionStorage.getItem('fenix_auth')
       const [membersData, eventsData, signupsData, tfaData, seekingData, docsData] = await Promise.all([
@@ -86,6 +118,8 @@ function AdminTab({ user }) {
       setEvents(eventsData)
     } catch (err) {
       setError(err.message)
+    } finally {
+      setLoading(false)
     }
   }
   // Handle edit and delete actions
@@ -97,24 +131,32 @@ function AdminTab({ user }) {
     setEditingEvent({...event})
   }
   // Handle delete actions
-  const handleDeleteMember = (userId) => {
-    if (window.confirm('Är du säker på att du vill ta bort den här medlemmen? Även innehåll som medlemmen har skapat tas bort.')) {
-      deleteMember(sessionStorage.getItem('fenix_auth'), userId)
-        .then(() => {
-          setMembers(members.filter(m => m.id !== userId))
-        })
-        .catch(err => setError(err.message))
-    }
+  const handleDeleteMember = async (userId) => {
+    const confirmed = await confirm({
+      title: 'Ta bort medlem?',
+      message: 'Är du säker på att du vill ta bort den här medlemmen? Även innehåll som medlemmen har skapat tas bort.',
+      confirmLabel: 'Ta bort medlem',
+      danger: true
+    })
+    if (!confirmed) return
+
+    deleteMember(sessionStorage.getItem('fenix_auth'), userId)
+      .then(() => setMembers(members.filter(m => m.id !== userId)))
+      .catch(err => setError(err.message))
   }
   // Handle delete actions
-  const handleDeleteEvent = (eventId) => {
-    if (window.confirm('Är du säker på att du vill ta bort detta evenemang?')) {
-      deleteEvent(sessionStorage.getItem('fenix_auth'), eventId)
-        .then(() => {
-          setEvents(events.filter(e => e.id !== eventId))
-        })
-        .catch(err => setError(err.message))
-    }
+  const handleDeleteEvent = async (eventId) => {
+    const confirmed = await confirm({
+      title: 'Ta bort evenemang?',
+      message: 'Är du säker på att du vill ta bort detta evenemang?',
+      confirmLabel: 'Ta bort evenemang',
+      danger: true
+    })
+    if (!confirmed) return
+
+    deleteEvent(sessionStorage.getItem('fenix_auth'), eventId)
+      .then(() => setEvents(events.filter(e => e.id !== eventId)))
+      .catch(err => setError(err.message))
   }
   // Handle update actions
   const handleUpdateMember = async (e, userId) => {
@@ -321,16 +363,28 @@ function AdminTab({ user }) {
     )
   }
 
+  if (loading) {
+    return (
+      <>
+      {confirmDialog}
+      <section className="admin-section">
+        <h2>Administratörspanel</h2>
+        <LoadingIndicator />
+      </section>
+      </>
+    )
+  }
+
   return (
     <section className="admin-section">
       <h2>Administratörspanel</h2>
-      {error && <p className="error-msg">{error}</p>}
+      <ErrorMessage>{error}</ErrorMessage>
 
       <div className="admin-nav">
-        <button className={`admin-tab ${activeSection === 'overview' ? 'active' : ''}`} onClick={() => setActiveSection('overview')}>Översikt</button>
-        <button className={`admin-tab ${activeSection === 'members' ? 'active' : ''}`} onClick={() => setActiveSection('members')}>Medlemmar</button>
-        <button className={`admin-tab ${activeSection === 'events' ? 'active' : ''}`} onClick={() => setActiveSection('events')}>Evenemang</button>
-        <button className={`admin-tab ${activeSection === 'applications' ? 'active' : ''}`} onClick={() => setActiveSection('applications')}>Ansökningar</button>
+        <button className={`admin-tab ${activeSection === 'overview' ? 'active' : ''}`} onClick={() => changeSection('overview')}>Översikt</button>
+        <button className={`admin-tab ${activeSection === 'members' ? 'active' : ''}`} onClick={() => changeSection('members')}>Medlemmar</button>
+        <button className={`admin-tab ${activeSection === 'events' ? 'active' : ''}`} onClick={() => changeSection('events')}>Evenemang</button>
+        <button className={`admin-tab ${activeSection === 'applications' ? 'active' : ''}`} onClick={() => changeSection('applications')}>Ansökningar</button>
         <a className="admin-tab admin-email-link" href="https://mail.inleed.com" target="_blank" rel="noopener noreferrer">
           Läs e-post
         </a>
@@ -384,10 +438,10 @@ function AdminTab({ user }) {
               }}>+ Lägg till medlem</button>
             )}
           </div>
-          {addStatus && (
-            <p className={`add-member-status ${addStatusType}`} role={addStatusType === 'error' ? 'alert' : 'status'}>
-              {addStatus}
-            </p>
+          {addStatusType === 'error' ? (
+            <ErrorMessage>{addStatus}</ErrorMessage>
+          ) : addStatus && (
+            <p className="add-member-status success" role="status">{addStatus}</p>
           )}
 
           {showAddMember && (

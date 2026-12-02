@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { fetchMembers } from '../api/members'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
 import { downloadMemberCatalogCSV } from '../api/directory'
 import '../css/MembersTab.css'
 
@@ -277,8 +278,8 @@ function MembersTab() {
           </button>
         </div>
       </div>
-      {error && <p className="error-msg">{error}</p>}
-      {downloadError && <p className="error-msg no-print" role="alert">{downloadError}</p>}
+      <ErrorMessage>{error}</ErrorMessage>
+      <ErrorMessage className="no-print">{downloadError}</ErrorMessage>
 
       <div className="members-search">
         <input
@@ -291,7 +292,7 @@ function MembersTab() {
       </div>
 
       {loading ? (
-        <p className="loading-msg">Hämtar medlemmar...</p>
+        <LoadingIndicator />
       ) : !error && (
         filtered.length === 0 ? (
           <p className="empty-msg">

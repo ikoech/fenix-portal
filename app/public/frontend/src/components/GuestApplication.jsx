@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchGuestRegistrationOptions, submitGuestRegistration } from '../api/guestRegistration'
 import { formatACFDate } from '../utils/date'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
 import '../css/GuestApplication.css'
 
 function GuestApplication() {
@@ -94,8 +95,8 @@ function GuestApplication() {
             </div>
           </div>
 
-          {loading && <p className="guest-application-message" role="status">Hämtar kommande möten...</p>}
-          {loadError && <p className="guest-application-error" role="alert">{loadError}</p>}
+          {loading && <LoadingIndicator />}
+          <ErrorMessage>{loadError}</ErrorMessage>
           {!loading && !loadError && events.length === 0 && (
             <p className="guest-application-message">Det finns inga kommande möten med anmälda värdar just nu.</p>
           )}
@@ -179,7 +180,7 @@ function GuestApplication() {
             </>
           )}
 
-          {error && <p className="guest-application-error" role="alert">{error}</p>}
+          <ErrorMessage>{error}</ErrorMessage>
           {!loading && !loadError && events.length > 0 && (
             <div className="guest-application-actions">
               <button type="submit" disabled={submitting}>{submitting ? 'Skickar...' : 'Skicka'}</button>

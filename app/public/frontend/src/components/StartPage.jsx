@@ -5,6 +5,7 @@ import { fetchMembers } from '../api/members'
 import { WP_API as API } from '../api/config'
 import { parseEventDate as parseAcfDate, selectNextEvent, buildRosterPrintHtml, downloadRosterCSV } from '../utils/eventRoster'
 import { getGuestStatus } from '../utils/guestStatus'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
 import '../css/GuestStatus.css'
 import '../css/StartPage.css'
 
@@ -218,9 +219,10 @@ export default function StartPage({ user }) {
         <p>Välkommen till Fenix Medlemsportal</p>
       </section>
 
-      {err && <p className="error-msg">{err}</p>}
+      <ErrorMessage>{err}</ErrorMessage>
+      {!loaded && !err && <LoadingIndicator />}
 
-      <section className="sp-stats">
+      {loaded && <><section className="sp-stats">
         {cards.map(c => (
           <article className="stat-card" key={c.label}>
             <span className="stat-value">{c.value ?? '–'}</span>
@@ -342,6 +344,7 @@ export default function StartPage({ user }) {
           )}
         </section>
       </div>
+      </>}
     </div>
   )
 }

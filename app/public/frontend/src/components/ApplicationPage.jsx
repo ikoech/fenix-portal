@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { submitApplication } from '../api/applications'
+import { ErrorMessage } from './StatusMessages'
 import '../css/ApplicationPage.css'
 
 const fields = [
@@ -25,7 +26,7 @@ const fields = [
 function ApplicationPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [submitted, setSubmitted] = useState(false)
+  const [submitted, setSubmitted] = useState(null)
 
   const handleSubmit = async event => {
     event.preventDefault()
@@ -37,8 +38,8 @@ function ApplicationPage() {
     setError('')
     setSubmitting(true)
     try {
-      await submitApplication(values)
-      setSubmitted(true)
+      const confirmation = await submitApplication(values)
+      setSubmitted(confirmation)
       form.reset()
     } catch (err) {
       setError(err.message)
@@ -57,15 +58,22 @@ function ApplicationPage() {
         <p>Handläggningstiden är normalt 2–4 veckor. <a href="/portal?tab=contact">Kontakta oss</a> om du vill delta på nätverkets möten medan din ansökan behandlas.</p>
         <p>Medlemskapet blir bindande först efter att ansökan godkänts av Affärsnätverket Fenix.</p>
         <div className="application-documents">
-          <div>Se <a href="/portal?tab=bylaws" target="_blank" rel="noopener noreferrer">stadgar</a></div>
           <div>Se <a href="https://drive.google.com/file/d/1bXucDU_xuNPhc-ri6A3nP4ijMm5NMJSY/view?usp=sharing" target="_blank" rel="noopener noreferrer">styrdokument &amp; regler</a></div>
           <div>Se <a href="https://drive.google.com/file/d/1krLoDuSqO9tXXZcWla2dVyD5mdsaK8vy/view?usp=sharing" target="_blank" rel="noopener noreferrer">medlemsvillkor</a></div>
-          <div>Se <a href="/portal?tab=integrity-policy" target="_blank" rel="noopener noreferrer">integritetspolicy</a></div>
         </div>
       </header>
 
       {submitted ? (
-        <p className="application-success" role="status">Tack! Din ansökan har skickats. Vi återkommer när den har behandlats.</p>
+        <div className="application-success" role="status">
+          <h2>Tack! Vi har tagit emot din ansökan.</h2>
+          <p>{submitted.message}</p>
+          <p>
+            {submitted.confirmation_sent
+              ? 'En bekräftelse har skickats till din e-postadress.'
+              : 'Bekräftelsemejlet kunde inte skickas, men din ansökan är mottagen och sparad.'}
+          </p>
+          <p>Du behöver inte göra något mer just nu. Om vi behöver kompletterande uppgifter kontaktar vi dig.</p>
+        </div>
       ) : (
         <form className="application-form" onSubmit={handleSubmit}>
           <div className="application-fields">
@@ -82,9 +90,13 @@ function ApplicationPage() {
           </div>
           <label className="application-consent">
             <input type="checkbox" name="samtycke_godkant" required />
-            <span>Jag godkänner Affärsnätverket Fenix stadgar, styrdokument och regler, medlemsvillkor samt gällande kostnader och samtycker till behandling av mina personuppgifter enligt Affärsnätverket Fenix integritetspolicy (GDPR). Samtliga dokument finns länkade i början av formuläret.</span>
+            <span>Jag godkänner Affärsnätverket Fenix styrdokument, regler, medlemsvillkor och gällande kostnader samt samtycker till behandling av mina personuppgifter enligt GDPR. De dokument som anges ovan har jag tagit del av.</span>
           </label>
-          {error && <p className="error-msg" role="alert">{error}</p>}
+          <div className="application-next-steps">
+            <strong>Vad händer härnäst?</strong>
+            <span>Din ansökan behandlas normalt inom 2–4 veckor. Du får ett bekräftelsemejl och därefter återkoppling när ansökan är bedömd.</span>
+          </div>
+          <ErrorMessage>{error}</ErrorMessage>
           <button type="submit" className="application-submit" disabled={submitting}>{submitting ? 'Skickar...' : 'Skicka förfrågan'}</button>
         </form>
       )}

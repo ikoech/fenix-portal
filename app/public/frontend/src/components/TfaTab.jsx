@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { fetchTFADeals, createTFADeal } from '../api/tfa'
 import { fetchMembers } from '../api/members'
 import { formatACFDate } from '../utils/date'
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
 import '../css/TfaTab.css'
 
 const parseAmount = value => {
@@ -24,17 +25,18 @@ function TfaTab({ user }) {
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const authHeader = sessionStorage.getItem('fenix_auth')
 
-    fetchTFADeals(authHeader)
-      .then(data => setTfaDeals(Array.isArray(data) ? data : []))
+    Promise.all([fetchTFADeals(authHeader), fetchMembers()])
+      .then(([deals, directory]) => {
+        setTfaDeals(Array.isArray(deals) ? deals : [])
+        setMembers(directory)
+      })
       .catch(err => setError(err.message))
-
-    fetchMembers()
-      .then(data => setMembers(data))
-      .catch(err => setError(err.message))
+      .finally(() => setLoading(false))
   }, [])
 
   const memberName = id => {
@@ -111,6 +113,10 @@ function TfaTab({ user }) {
   return (
     <section className="tfa-section">
       <h2>Tack för affären</h2>
+      {loading && <LoadingIndicator />}
+      <ErrorMessage>{error}</ErrorMessage>
+
+      {!loading && <>
 
       <div className="tfa-periods" role="group" aria-label="Tidsperiod">
         {PERIODS.map(p => (
@@ -226,7 +232,6 @@ function TfaTab({ user }) {
         ))}
       </div>
 
-      {error && <p className="error-msg" role="alert">{error}</p>}
       {notice && <p className="success-msg" role="status">{notice}</p>}
 
       {visibleDeals.length === 0 ? (
@@ -259,6 +264,7 @@ function TfaTab({ user }) {
           })}
         </ul>
       )}
+      </>}
     </section>
   )
 }

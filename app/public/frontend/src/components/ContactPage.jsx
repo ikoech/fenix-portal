@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchContactPage } from '../api/contact.js';
+import { ErrorMessage, LoadingIndicator } from './StatusMessages.jsx';
 import '../css/ContactPage.css';
 
 function ContactPage() {
@@ -14,8 +15,8 @@ function ContactPage() {
             .finally(() => setLoading(false));
     }, []);
 
-    if (loading) return <div className="contact-loading">Laddar...</div>;
-    if (error) return <div className="contact-error">Fel: {error}</div>;
+    if (loading) return <LoadingIndicator />;
+    if (error) return <ErrorMessage>{error}</ErrorMessage>;
     if (!data) return null;
 
     return (

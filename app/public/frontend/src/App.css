@@ -123,15 +123,26 @@ main {
 }
 
 /* ===== Status & Errors ===== */
-.status {
+.status,
+.portal-loading {
   text-align: center;
-  padding: 2rem;
-  font-size: 1.2rem;
+  color: #5a6b70;
+  padding: 2rem 1rem;
+  margin: 1rem 0;
+  font-size: 1rem;
 }
 
-.error-msg {
+.error-msg,
+.portal-error {
+  box-sizing: border-box;
   color: #d64545;
-  margin-bottom: 1rem;
+  background: #fdf0f0;
+  border: 1px solid #f3caca;
+  border-radius: 6px;
+  margin: 0 0 1rem;
+  padding: 12px 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .modal-backdrop {
@@ -160,4 +171,78 @@ main {
   background: none;
   font-size: 1.5rem;
   cursor: pointer;
+}
+
+.portal-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.56);
+}
+
+.portal-dialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  padding: 24px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+}
+
+.portal-dialog h2 {
+  margin: 0 0 10px;
+  color: #2c3e50;
+  font-size: 1.25rem;
+}
+
+.portal-dialog p {
+  margin: 0;
+  color: #4b5563;
+  line-height: 1.55;
+}
+
+.portal-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.portal-dialog-actions button {
+  border-radius: 6px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.portal-dialog-cancel {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+}
+
+.portal-dialog-confirm {
+  border: 1px solid #0f8b8d;
+  background: #0f8b8d;
+  color: #fff;
+}
+
+.portal-dialog-confirm--danger {
+  border-color: #c0392b;
+  background: #c0392b;
+}
+
+@media (max-width: 480px) {
+  .portal-dialog-actions {
+    flex-direction: column-reverse;
+  }
+
+  .portal-dialog-actions button {
+    width: 100%;
+  }
 }

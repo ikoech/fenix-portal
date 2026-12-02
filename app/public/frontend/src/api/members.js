@@ -3,7 +3,10 @@ import { FENIX_API, WP_API } from './config.js'
 async function readResponse(res, failureMessage) {
   const data = await res.json().catch(() => null)
   if (!res.ok) {
-    throw new Error(data?.message || `${failureMessage} (${res.status})`)
+    const message = String(data?.code || '').startsWith('fenix_')
+      ? data?.message
+      : null
+    throw new Error(message || `${failureMessage} (${res.status})`)
   }
   return data
 }

@@ -15,7 +15,8 @@ export async function submitApplication(fields) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(fields)
   })
-  if (!data || typeof data.message !== 'string' || !data.message) {
+  if (!data || typeof data.message !== 'string' || !data.message ||
+      typeof data.confirmation_sent !== 'boolean') {
     throw new Error('Ansökan kunde inte bekräftas. Kontakta oss innan du försöker igen.')
   }
   return data
