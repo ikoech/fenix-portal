@@ -61,6 +61,50 @@ add_action(
 
 		register_rest_route(
 			'fenix/v1',
+			'/event-absences',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => 'fenix_report_event_absence',
+				'permission_callback' => static function () {
+					return is_user_logged_in() && current_user_can( 'read' );
+				},
+				'args'                => array(
+					'event_id'      => array(
+						'required'          => true,
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+					),
+					'substitute_id' => array(
+						'required'          => false,
+						'type'              => 'integer',
+						'default'           => 0,
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'fenix/v1',
+			'/event-absences/(?P<event_id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => 'fenix_delete_event_absence',
+				'permission_callback' => static function () {
+					return is_user_logged_in() && current_user_can( 'read' );
+				},
+				'args'                => array(
+					'event_id' => array(
+						'required'          => true,
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'fenix/v1',
 			'/event-signups/(?P<id>\d+)/guests',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -309,6 +353,41 @@ function fenix_get_event_signup_summary() {
 		}
 	}
 
+	$absences   = array();
+	$my_absences = array();
+	foreach ( get_posts( array( 'post_type' => 'event', 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids' ) ) as $event_id ) {
+		$records = fenix_get_event_absences( (int) $event_id );
+		if ( ! $records ) {
+			continue;
+		}
+		foreach ( $records as $member_id => $record ) {
+			$profile = get_userdata( (int) $member_id ) ? fenix_get_public_member_profile_data( (int) $member_id ) : null;
+			if ( ! $profile ) {
+				continue;
+			}
+			$substitute = array();
+			$substitute_id = absint( $record['substitute_id'] ?? 0 );
+			if ( $substitute_id && get_userdata( $substitute_id ) ) {
+				$substitute_profile = fenix_get_public_member_profile_data( $substitute_id );
+				$substitute = array(
+					'id'   => $substitute_id,
+					'name' => $substitute_profile['name'],
+				);
+			}
+			$row = array(
+				'id'           => (int) $member_id,
+				'name'         => $profile['name'],
+				'company'      => $profile['acf']['company'],
+				'reported_at'  => (string) ( $record['reported_at'] ?? '' ),
+				'substitute'   => $substitute,
+			);
+			$absences[ (int) $event_id ][] = $row;
+			if ( (int) $member_id === $user_id ) {
+				$my_absences[ (int) $event_id ] = $row;
+			}
+		}
+	}
+
 	return rest_ensure_response(
 		array(
 			'counts'    => (object) $counts,
@@ -316,6 +395,8 @@ function fenix_get_event_signup_summary() {
 			'signupIds' => (object) $mine,
 			'attendees' => (object) $attendees,
 			'cancelled' => (object) $cancelled,
+			'absences'  => (object) $absences,
+			'myAbsences' => (object) $my_absences,
 		)
 	);
 }
@@ -592,6 +673,13 @@ function fenix_create_event_signup( WP_REST_Request $request ) {
 		if ( $capacity_error ) {
 			return $capacity_error;
 		}
+		$absences = fenix_get_event_absences( $event_id );
+		if ( isset( $absences[ $user_id ] ) ) {
+			unset( $absences[ $user_id ] );
+			if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
+				return new WP_Error( 'fenix_absence_clear_failed', 'Den tidigare frånvaron kunde inte tas bort.', array( 'status' => 500 ) );
+			}
+		}
 		if ( ! function_exists( 'update_field' ) ) {
 			return new WP_Error( 'fenix_acf_unavailable', 'Event signup fields are unavailable.', array( 'status' => 500 ) );
 		}
@@ -729,6 +817,100 @@ function fenix_current_member_signup( $event_id, $member_id ) {
 		}
 	}
 	return 0;
+}
+
+function fenix_get_event_absences( int $event_id ) {
+	$absences = get_post_meta( $event_id, 'fenix_event_absences', true );
+	if ( ! is_array( $absences ) ) {
+		return array();
+	}
+	return array_filter(
+		$absences,
+		static function ( $record, $member_id ) {
+			return absint( $member_id ) > 0 && is_array( $record );
+		},
+		ARRAY_FILTER_USE_BOTH
+	);
+}
+
+function fenix_validate_absence_event( $event_id ) {
+	$event = get_post( $event_id );
+	if ( ! $event || 'event' !== $event->post_type || 'publish' !== $event->post_status ) {
+		return new WP_Error( 'fenix_invalid_event', 'Det valda eventet finns inte.', array( 'status' => 404 ) );
+	}
+	$date = preg_replace( '/\D+/', '', (string) get_post_meta( $event_id, 'event_date', true ) );
+	if ( 8 === strlen( $date ) && $date < current_time( 'Ymd' ) ) {
+		return new WP_Error( 'fenix_event_past', 'Frånvaro kan bara rapporteras för kommande event.', array( 'status' => 409 ) );
+	}
+	return $event;
+}
+
+function fenix_report_event_absence( WP_REST_Request $request ) {
+	$event_id     = absint( $request->get_param( 'event_id' ) );
+	$substitute_id = absint( $request->get_param( 'substitute_id' ) );
+	$event = fenix_validate_absence_event( $event_id );
+	if ( is_wp_error( $event ) ) {
+		return $event;
+	}
+	$member_id = get_current_user_id();
+	if ( $substitute_id && ( $substitute_id === $member_id || ! get_userdata( $substitute_id ) ) ) {
+		return new WP_Error( 'fenix_invalid_substitute', 'Välj en giltig ersättare.', array( 'status' => 400 ) );
+	}
+	if ( fenix_current_member_signup( $event_id, $member_id ) ) {
+		return new WP_Error( 'fenix_signed_up', 'Avboka din anmälan innan du rapporterar frånvaro.', array( 'status' => 409 ) );
+	}
+
+	return fenix_with_event_lock(
+		$event_id,
+		static function () use ( $event_id, $member_id, $substitute_id ) {
+			wp_cache_delete( $event_id, 'post_meta' );
+			if ( fenix_current_member_signup( $event_id, $member_id ) ) {
+				return new WP_Error( 'fenix_signed_up', 'Avboka din anmälan innan du rapporterar frånvaro.', array( 'status' => 409 ) );
+			}
+			$absences = fenix_get_event_absences( $event_id );
+			$absences[ $member_id ] = array(
+				'substitute_id' => $substitute_id,
+				'reported_at'   => current_time( 'mysql' ),
+			);
+			if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
+				return new WP_Error( 'fenix_absence_save_failed', 'Frånvaron kunde inte sparas.', array( 'status' => 500 ) );
+			}
+			$substitute = array();
+			if ( $substitute_id ) {
+				$profile = fenix_get_public_member_profile_data( $substitute_id );
+				$substitute = array( 'id' => $substitute_id, 'name' => $profile['name'] );
+			}
+			return new WP_REST_Response(
+				array(
+					'id'          => $member_id,
+					'substitute'  => $substitute,
+					'reported_at' => $absences[ $member_id ]['reported_at'],
+				),
+				200
+			);
+		}
+	);
+}
+
+function fenix_delete_event_absence( WP_REST_Request $request ) {
+	$event_id = absint( $request->get_param( 'event_id' ) );
+	$event = fenix_validate_absence_event( $event_id );
+	if ( is_wp_error( $event ) ) {
+		return $event;
+	}
+	$member_id = get_current_user_id();
+	return fenix_with_event_lock(
+		$event_id,
+		static function () use ( $event_id, $member_id ) {
+			wp_cache_delete( $event_id, 'post_meta' );
+			$absences = fenix_get_event_absences( $event_id );
+			unset( $absences[ $member_id ] );
+			if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
+				return new WP_Error( 'fenix_absence_delete_failed', 'Frånvaron kunde inte tas bort.', array( 'status' => 500 ) );
+			}
+			return new WP_REST_Response( array( 'deleted' => true ), 200 );
+		}
+	);
 }
 
 function fenix_add_event_guest( WP_REST_Request $request ) {

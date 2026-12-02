@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { fetchEvents, fetchEventSignupSummary, createEventSignup, deleteEventSignup, addEventGuest, removeEventGuest } from '../api/events'
+import { fetchEvents, fetchEventSignupSummary, createEventSignup, deleteEventSignup, addEventGuest, removeEventGuest, reportEventAbsence, deleteEventAbsence } from '../api/events'
+import { fetchMembers } from '../api/members'
 import { WP_API } from '../api/config'
 import { formatACFDate } from '../utils/date'
 import { groupEventsByDate } from '../utils/eventRoster'
@@ -10,6 +11,8 @@ function EventsTab({ user, onRequireLogin }) {
   const [events, setEvents] = useState([])
   const [search, setSearch] = useState('')
   const [signups, setSignups] = useState({})
+  const [myAbsences, setMyAbsences] = useState({})
+  const [members, setMembers] = useState([])
   const [signupCounts, setSignupCounts] = useState({})
   const [breakdown, setBreakdown] = useState({})
   const [attendees, setAttendees] = useState({})
@@ -27,6 +30,8 @@ function EventsTab({ user, onRequireLogin }) {
   const [newImageUrl, setNewImageUrl] = useState('')
   const [formMessage, setFormMessage] = useState('')
   const [newDescription, setNewDescription] = useState('')
+  const [absenceEditors, setAbsenceEditors] = useState({})
+  const [substituteChoices, setSubstituteChoices] = useState({})
 
   // WP returns title.rendered HTML-encoded (e.g. "Veckom&#246;te"), so decode before matching
   const normalize = value => {
@@ -59,15 +64,22 @@ function EventsTab({ user, onRequireLogin }) {
 
         if (!user) {
           setSignups({})
+          setMyAbsences({})
+          setMembers([])
           setSignupCounts({})
           setBreakdown({})
           setAttendees({})
           return
         }
 
-        const summary = await fetchEventSignupSummary(sessionStorage.getItem('fenix_auth'))
+        const [summary, directory] = await Promise.all([
+          fetchEventSignupSummary(sessionStorage.getItem('fenix_auth')),
+          fetchMembers()
+        ])
         if (!isCurrent) return
         setSignups(summary.signupIds)
+        setMyAbsences(summary.myAbsences)
+        setMembers(directory)
         setSignupCounts(summary.counts)
         setBreakdown(summary.breakdown)
         setAttendees(summary.attendees)
@@ -83,9 +95,40 @@ function EventsTab({ user, onRequireLogin }) {
   const refreshSignups = async auth => {
     const summary = await fetchEventSignupSummary(auth)
     setSignups(summary.signupIds)
+    setMyAbsences(summary.myAbsences)
     setSignupCounts(summary.counts)
     setBreakdown(summary.breakdown)
     setAttendees(summary.attendees)
+  }
+
+  const handleAbsence = async (eventId) => {
+    setBusy(eventId)
+    setError(null)
+    try {
+      const auth = sessionStorage.getItem('fenix_auth')
+      await reportEventAbsence(auth, eventId, Number(substituteChoices[eventId]) || 0)
+      await refreshSignups(auth)
+      setAbsenceEditors(prev => ({ ...prev, [eventId]: false }))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleDeleteAbsence = async (eventId) => {
+    setBusy(eventId)
+    setError(null)
+    try {
+      const auth = sessionStorage.getItem('fenix_auth')
+      await deleteEventAbsence(auth, eventId)
+      await refreshSignups(auth)
+      setSubstituteChoices(prev => ({ ...prev, [eventId]: '' }))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(null)
+    }
   }
 
   // Handle user signing up for an event
@@ -227,6 +270,7 @@ function EventsTab({ user, onRequireLogin }) {
   function renderEvent(event, isPast) {
     const dateParts = getDateParts(event.acf?.event_date)
     const isSignedUp = signups[event.id]
+    const myAbsence = myAbsences[event.id]
     const currentCount = signupCounts[event.id] || 0
     const eventBreakdown = breakdown[event.id] || { members: 0, guests: 0 }
     const myGuests = (attendees[event.id] || []).filter(person => person.type === 'guest' && person.signup_id === isSignedUp)
@@ -291,13 +335,47 @@ function EventsTab({ user, onRequireLogin }) {
                 Logga in för att anmäla dig →
               </button>
             ) : (
-              <button
-                className="btn-signup"
-                disabled={busy === event.id}
-                onClick={() => handleSignup(event.id)}
-              >
-                {busy === event.id ? 'Anmäler…' : 'Anmäl dig →'}
-              </button>
+              <div className="event-actions">
+                <button
+                  className="btn-signup"
+                  disabled={busy === event.id}
+                  onClick={() => handleSignup(event.id)}
+                >
+                  {busy === event.id ? 'Anmäler…' : 'Anmäl dig →'}
+                </button>
+                {myAbsence ? (
+                  <div className="event-absence-status">
+                    <span>Frånvaro anmäld{myAbsence.substitute?.name ? ` · Ersättare: ${myAbsence.substitute.name}` : ''}</span>
+                    <button type="button" className="btn-cancel-link" disabled={busy === event.id} onClick={() => {
+                      setSubstituteChoices(prev => ({ ...prev, [event.id]: String(myAbsence.substitute?.id || '') }))
+                      setAbsenceEditors(prev => ({ ...prev, [event.id]: !prev[event.id] }))
+                    }}>Ändra</button>
+                    <button type="button" className="btn-cancel-link" disabled={busy === event.id} onClick={() => handleDeleteAbsence(event.id)}>Ta bort</button>
+                  </div>
+                ) : (
+                  <button type="button" className="btn-absence" disabled={busy === event.id} onClick={() => setAbsenceEditors(prev => ({ ...prev, [event.id]: true }))}>
+                    Meddela frånvaro
+                  </button>
+                )}
+                {absenceEditors[event.id] && (
+                  <div className="event-absence-form">
+                    <label htmlFor={`substitute-${event.id}`}>Ersättare (valfritt)</label>
+                    <select
+                      id={`substitute-${event.id}`}
+                      value={substituteChoices[event.id] || ''}
+                      onChange={e => setSubstituteChoices(prev => ({ ...prev, [event.id]: e.target.value }))}
+                    >
+                      <option value="">Ingen ersättare</option>
+                      {members.filter(member => Number(member.id) !== Number(user.id)).map(member => (
+                        <option key={member.id} value={member.id}>{member.name}</option>
+                      ))}
+                    </select>
+                    <button type="button" className="btn-signup" disabled={busy === event.id} onClick={() => handleAbsence(event.id)}>
+                      {busy === event.id ? 'Sparar…' : 'Spara frånvaro'}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

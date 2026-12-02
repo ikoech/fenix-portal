@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchEventSignupSummary, addEventGuest } from './events.js'
+import { fetchEventSignupSummary, reportEventAbsence, deleteEventAbsence, addEventGuest } from './events.js'
 
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
@@ -11,7 +11,7 @@ test('roster rejects missing auth and sends the existing authorization header', 
     called = true
     assert.match(url, /\/fenix\/v1\/event-signups$/)
     assert.equal(options.headers.Authorization, '******')
-    return { ok: true, json: async () => ({ counts: {}, signupIds: {}, breakdown: {}, attendees: {}, cancelled: {} }) }
+    return { ok: true, json: async () => ({ counts: {}, signupIds: {}, breakdown: {}, attendees: {}, cancelled: {}, absences: {}, myAbsences: {} }) }
   }
   await assert.rejects(fetchEventSignupSummary(''), /inte inloggad/)
   assert.equal(called, false)
@@ -22,6 +22,23 @@ test('roster rejects missing auth and sends the existing authorization header', 
 test('roster surfaces unauthorized response', async () => {
   globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({ message: 'Unauthorized' }) })
   await assert.rejects(fetchEventSignupSummary('******'), /Unauthorized/)
+})
+
+test('reports and removes an event absence with an optional substitute', async () => {
+  const requests = []
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options })
+    return { ok: true, json: async () => ({ id: 12 }) }
+  }
+
+  await reportEventAbsence('******', 42, 7)
+  await deleteEventAbsence('******', 42)
+
+  assert.match(requests[0].url, /\/fenix\/v1\/event-absences$/)
+  assert.equal(requests[0].options.method, 'POST')
+  assert.deepEqual(JSON.parse(requests[0].options.body), { event_id: 42, substitute_id: 7 })
+  assert.match(requests[1].url, /\/event-absences\/42$/)
+  assert.equal(requests[1].options.method, 'DELETE')
 })
 
 test('guest request sends trimmed name, email and company', async () => {

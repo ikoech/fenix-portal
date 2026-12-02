@@ -6,7 +6,7 @@ const headerStyle = {
   alignment: { vertical: 'middle', wrapText: true },
 }
 
-export async function buildMeetingWorkbook({ title, eventDate, members, attendees }) {
+export async function buildMeetingWorkbook({ title, eventDate, members, attendees, absences = [] }) {
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'Affärsnätverket Fenix'
   workbook.created = new Date()
@@ -51,14 +51,16 @@ export async function buildMeetingWorkbook({ title, eventDate, members, attendee
   const attendingMemberIds = new Set(
     attendees.filter(person => person.type === 'member').map(person => Number(person.id))
   )
+  const absenceByMember = new Map(absences.map(absence => [Number(absence.id), absence]))
   members.forEach((member, index) => {
+    const absence = absenceByMember.get(Number(member.user_id))
     sheet.addRow([
       index + 1,
       String(member.name ?? ''),
       String(member.company ?? ''),
       String(member.expertise ?? ''),
       attendingMemberIds.has(Number(member.user_id)) ? 'Ja' : 'Nej',
-      String(member.deputy ?? ''),
+      String(absence?.substitute?.name || member.deputy || ''),
       String(member.specific_search ?? ''),
     ])
   })

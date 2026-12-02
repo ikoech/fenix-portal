@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fetchEvents, fetchEventSignupSummary } from '../api/events'
 import { fetchMemberDirectory } from '../api/directory'
-import { WP_API as API, FENIX_API } from '../api/config'
+import { fetchMembers } from '../api/members'
+import { WP_API as API } from '../api/config'
 import { parseEventDate as parseAcfDate, selectNextEvent, buildRosterPrintHtml, downloadRosterCSV } from '../utils/eventRoster'
 import { getGuestStatus } from '../utils/guestStatus'
 import '../css/GuestStatus.css'
@@ -34,6 +35,8 @@ export default function StartPage({ user }) {
   const [currentEvent, setCurrentEvent] = useState(null)
   const [attendees, setAttendees] = useState([])
   const [cancelled, setCancelled] = useState([])
+  const [members, setMembers] = useState([])
+  const [absences, setAbsences] = useState({})
   const [counts, setCounts] = useState({})
   const [breakdown, setBreakdown] = useState({})
   const [err, setErr] = useState(null)
@@ -52,16 +55,8 @@ export default function StartPage({ user }) {
 
     async function load() {
       try {
-        // The core users endpoint is admin-only; the public member directory
-        // exposes the same total through its pagination header.
-        const usersRes = await fetch(`${FENIX_API}/members?per_page=1&page=1`, { headers })
-        if (!usersRes.ok) {
-          throw new Error('Kunde inte hämta det totala medlemsantalet.')
-        }
-        const memberCount = Number(usersRes.headers.get('X-WP-Total')) || 0
-
         // Events ascending by ACF date (client-side sort since meta isn't queryable)
-        const evs = await fetchEvents()
+        const [evs, memberDirectory] = await Promise.all([fetchEvents(), fetchMembers()])
         evs.sort((a, b) => {
           const da = parseAcfDate(a.acf?.event_date)
           const db = parseAcfDate(b.acf?.event_date)
@@ -99,12 +94,14 @@ export default function StartPage({ user }) {
         if (!live) return
         setEvents([...evs].reverse())
         setCurrentEvent(next)
+        setMembers(memberDirectory)
         setCounts(summary.counts)
         setBreakdown(summary.breakdown)
         setAttendees(people)
         setCancelled(cancelledPeople)
+        setAbsences(summary.absences)
         setStats({
-          members: memberCount,
+          members: memberDirectory.length,
           week: evs.filter(e => isThisWeek(e.acf?.event_date)).length,
           attending: nextCount,
           tfa,
@@ -185,6 +182,7 @@ export default function StartPage({ user }) {
         eventDate: displayDate,
         members: directory.filter(row => row.type === 'member'),
         attendees: summary.attendees[currentEvent.id] || [],
+        absences: summary.absences[currentEvent.id] || [],
       })
     } catch (error) {
       setErr(`Möteslistan kunde inte laddas ner: ${error.message}`)
@@ -199,10 +197,19 @@ export default function StartPage({ user }) {
     { label: 'Kommande', value: stats.attending },
     { label: 'TFA totalt', value: stats.tfa !== null ? fmtKr(stats.tfa) : null },
   ]
-  const upcomingEvents = events.filter(event => {
-    const date = parseAcfDate(event.acf?.event_date)
-    return date && date >= today
-  })
+  const upcomingEvents = events
+    .filter(event => {
+      const date = parseAcfDate(event.acf?.event_date)
+      return date && date >= today
+    })
+    .sort((left, right) => parseAcfDate(left.acf?.event_date) - parseAcfDate(right.acf?.event_date))
+  const attendingMemberIds = new Set(
+    attendees.filter(person => person.type === 'member').map(person => Number(person.id))
+  )
+  const reportedAbsences = new Map(
+    (absences[currentEvent?.id] || []).map(absence => [Number(absence.id), absence])
+  )
+  const absentMembers = members.filter(member => !attendingMemberIds.has(Number(member.id)))
 
   return (
     <div className="startpage">
@@ -299,6 +306,37 @@ export default function StartPage({ user }) {
               <h3 className="signup-list-heading cancelled-heading">Avanmälda ({cancelled.length})</h3>
               <ul className="member-list cancelled-list">
                 {cancelled.map(m => <li key={`${m.signup_id}-${m.type}-${m.id}`}>{m.name}{m.type === 'guest' ? ` · Gäst inbjuden av ${m.inviter_name}${m.email ? ` · ${m.email}` : ''}` : ' · Medlem'}</li>)}
+              </ul>
+            </>
+          )}
+          {currentEvent && absentMembers.length > 0 && (
+            <>
+              <h3 className="signup-list-heading absence-heading">Frånvarande / ej anmälda ({absentMembers.length})</h3>
+              <ul className="member-list absence-list">
+                {absentMembers.map(member => {
+                  const absence = reportedAbsences.get(Number(member.id))
+                  return (
+                    <li key={member.id}>
+                      {member.acf?.photo && (
+                        <img
+                          className="avatar"
+                          src={member.acf.photo}
+                          alt=""
+                          onError={e => { e.target.style.display = 'none' }}
+                        />
+                      )}
+                      <span>
+                        {member.name}
+                        <small className="roster-type">
+                          {absence
+                            ? `Frånvaro anmäld${absence.substitute?.name ? ` · Ersättare: ${absence.substitute.name}` : ''}`
+                            : 'Inte anmäld'}
+                          {member.acf?.company ? ` · ${member.acf.company}` : ''}
+                        </small>
+                      </span>
+                    </li>
+                  )
+                })}
               </ul>
             </>
           )}

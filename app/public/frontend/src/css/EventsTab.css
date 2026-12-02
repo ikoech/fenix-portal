@@ -407,6 +407,53 @@
 
 .btn-signup:disabled { opacity: 0.6; cursor: wait; }
 
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.event-actions .btn-signup {
+  margin-top: 0;
+}
+
+.btn-absence {
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  padding: 6px 0;
+  cursor: pointer;
+  text-decoration: underline;
+  font-size: 13px;
+}
+
+.event-absence-status,
+.event-absence-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  font-size: 13px;
+  color: #555;
+}
+
+.event-absence-form {
+  padding: 10px;
+  background: #f7f8f9;
+  border-radius: 6px;
+}
+
+.event-absence-form select {
+  min-width: 180px;
+  padding: 7px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+}
+
 .event-guests { min-width: 0; font-size: 13px; }
 .event-guests ul { list-style: none; padding: 0; margin: 6px 0; }
 .event-guests li { display: flex; gap: 12px; align-items: center; padding: 3px 0; }

@@ -31,10 +31,42 @@ export async function fetchEventSignupSummary(authHeader) {
   }
   const summary = await res.json()
   if (!summary || typeof summary !== 'object' || !summary.counts || !summary.signupIds ||
-      !summary.breakdown || !summary.attendees || !summary.cancelled) {
+      !summary.breakdown || !summary.attendees || !summary.cancelled ||
+      !summary.absences || !summary.myAbsences) {
     throw new Error('Svaret med anmälningar var ogiltigt.')
   }
   return summary
+}
+
+export async function reportEventAbsence(authHeader, eventId, substituteId = 0) {
+  if (!authHeader) throw new Error('Du är inte inloggad. Logga in och försök igen.')
+
+  const res = await fetch(`${FENIX_API}/event-absences`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: authHeader
+    },
+    body: JSON.stringify({
+      event_id: eventId,
+      substitute_id: substituteId
+    })
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(data?.message || `Kunde inte rapportera frånvaro (${res.status})`)
+  return data
+}
+
+export async function deleteEventAbsence(authHeader, eventId) {
+  if (!authHeader) throw new Error('Du är inte inloggad. Logga in och försök igen.')
+
+  const res = await fetch(`${FENIX_API}/event-absences/${eventId}`, {
+    method: 'DELETE',
+    headers: { Authorization: authHeader }
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new Error(data?.message || `Kunde inte ta bort frånvaro (${res.status})`)
+  return data
 }
 
 export async function createEventSignup(authHeader, eventId) {
