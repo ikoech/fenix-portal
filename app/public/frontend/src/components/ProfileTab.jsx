@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { changePassword, updateMember } from '../api/members'
+import { changePassword, updateMember, uploadMemberPhoto } from '../api/members'
 import '../css/ProfileTab.css'
 
 import { WP_API } from '../api/config'
@@ -40,6 +40,7 @@ function ProfileTab({ user, onPasswordChanged }) {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [changingPassword, setChangingPassword] = useState(false)
   const [passwordError, setPasswordError] = useState('')
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null)
 
   useEffect(() => {
     let isCurrent = true
@@ -98,12 +99,14 @@ function ProfileTab({ user, onPasswordChanged }) {
   function startEdit() {
     setError('')
     setSuccess('')
+    setProfilePhotoFile(null)
     setEditMode(true)
   }
 
   // Cancel editing the profile and revert changes
   function cancelEdit() {
     if (savedProfile) setProfile(copyProfile(savedProfile))
+    setProfilePhotoFile(null)
     setEditMode(false)
     setError('')
     setSuccess('')
@@ -127,14 +130,28 @@ function ProfileTab({ user, onPasswordChanged }) {
     setError('')
     setSuccess('')
     try {
+      let profilePhotoUrl = profile.acf?.profile_photo_url
+      if (profilePhotoFile) {
+        const uploaded = await uploadMemberPhoto(
+          authHeader,
+          user?.id || profile.id,
+          profilePhotoFile
+        )
+        profilePhotoUrl = uploaded.url
+      }
+
       const updated = await updateMember(authHeader, user?.id || profile.id, {
         name: profile.name,
         email: profile.email,
-        acf: { ...(profile.acf || {}) }
+        acf: {
+          ...(profile.acf || {}),
+          ...(profilePhotoUrl ? { profile_photo_url: profilePhotoUrl } : {})
+        }
       })
       const updatedProfile = copyProfile(updated)
       setProfile(updatedProfile)
       setSavedProfile(copyProfile(updatedProfile))
+      setProfilePhotoFile(null)
       setEditMode(false)
       setSuccess('Profilen har uppdaterats!')
     } catch (err) {
@@ -296,12 +313,33 @@ function ProfileTab({ user, onPasswordChanged }) {
             />
           </div>
           <div className="form-group">
-            <label htmlFor="profile-photo">Länk till foto</label>
+            <label htmlFor="profile-photo">Länk till företagslogotyp</label>
             <input
               id="profile-photo"
               type="url"
               value={acf.photo || acf.avatar_url || ''}
               onChange={event => updateField('avatar_url', event.target.value)}
+              placeholder="https://..."
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="profile-portrait">Profilbild</label>
+            <input
+              id="profile-portrait"
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              onChange={event => setProfilePhotoFile(event.target.files?.[0] || null)}
+            />
+            <small className="profile-upload-help">JPG, PNG, GIF eller WebP. Max 5 MB.</small>
+            {profilePhotoFile && <small className="profile-upload-file">Vald bild: {profilePhotoFile.name}</small>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="profile-website">Webbplats</label>
+            <input
+              id="profile-website"
+              type="url"
+              value={acf.website || ''}
+              onChange={event => updateField('website', event.target.value)}
               placeholder="https://..."
             />
           </div>
@@ -332,8 +370,12 @@ function ProfileTab({ user, onPasswordChanged }) {
       ) : (
         <div className="profile-card">
           <div className="profile-photo-wrap">
-            {(acf.photo || acf.avatar_url) ? (
-              <img src={acf.photo || acf.avatar_url} alt={`Profilbild för ${profile.name || 'användaren'}`} className="profile-photo" />
+            {(acf.profile_photo_url || acf.photo || acf.avatar_url) ? (
+              <img
+                src={acf.profile_photo_url || acf.photo || acf.avatar_url}
+                alt={`Profilbild för ${profile.name || 'användaren'}`}
+                className="profile-photo"
+              />
             ) : (
               <div className="profile-avatar" aria-label="Platshållare för profilbild">
                 {(profile.name || 'U').charAt(0).toUpperCase()}
@@ -353,6 +395,14 @@ function ProfileTab({ user, onPasswordChanged }) {
               <tr><th scope="row">Är bra på</th><td className="profile-multiline">{acf.expertise || 'Inte angivet'}</td></tr>
               <tr><th scope="row">Specifika sök</th><td className="profile-multiline">{acf.specific_search || 'Inte angivet'}</td></tr>
               <tr><th scope="row">Ersättare</th><td>{acf.deputy || 'Inte angivet'}</td></tr>
+              <tr>
+                <th scope="row">Webbplats</th>
+                <td>
+                  {acf.website ? (
+                    <a href={acf.website} target="_blank" rel="noopener noreferrer">{acf.website}</a>
+                  ) : 'Inte angivet'}
+                </td>
+              </tr>
               <tr>
                 <th scope="row">LinkedIn</th>
                 <td>

@@ -86,6 +86,24 @@ add_action(
 				},
 			)
 		);
+		register_rest_route(
+			'fenix/v1',
+			'/guest-registration-options',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => 'fenix_get_guest_registration_options',
+				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			'fenix/v1',
+			'/guest-registrations',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => 'fenix_register_public_guest',
+				'permission_callback' => '__return_true',
+			)
+		);
 
 		register_rest_route(
 			'fenix/v1',
@@ -794,6 +812,292 @@ function fenix_add_event_guest( WP_REST_Request $request ) {
 		$result = fenix_finish_count_change( $event_id, $count + 1 );
 		return is_wp_error( $result ) ? $result : new WP_REST_Response( $guest, 201 );
 	} );
+}
+
+function fenix_get_guest_registration_options() {
+	$today  = current_time( 'Ymd' );
+	$events = get_posts(
+		array(
+			'post_type'      => 'event',
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'orderby'        => 'date',
+			'order'          => 'ASC',
+		)
+	);
+	$options = array();
+
+	foreach ( $events as $event ) {
+		$event_id   = (int) $event->ID;
+		$event_date = preg_replace( '/\D+/', '', (string) get_post_meta( $event_id, 'event_date', true ) );
+		if ( ! preg_match( '/^\d{8}$/', $event_date ) || $event_date < $today ) {
+			continue;
+		}
+
+		$capacity_error = fenix_event_capacity_error( $event_id );
+		if ( is_wp_error( $capacity_error ) ) {
+			return $capacity_error;
+		}
+		if ( $capacity_error ) {
+			continue;
+		}
+
+		$hosts = array();
+		foreach ( fenix_event_signup_ids( $event_id ) as $signup_id ) {
+			if ( get_post_meta( $signup_id, 'cancelled_at', true ) ) {
+				continue;
+			}
+			$member_id = absint( get_post_meta( $signup_id, 'member_id', true ) );
+			$member    = $member_id ? get_userdata( $member_id ) : false;
+			if ( ! $member ) {
+				continue;
+			}
+			$profile = fenix_get_public_member_profile_data( $member_id );
+			$hosts[ $member_id ] = array(
+				'id'      => $member_id,
+				'name'    => $profile['name'],
+				'company' => $profile['acf']['company'],
+			);
+		}
+		if ( ! $hosts ) {
+			continue;
+		}
+		usort(
+			$hosts,
+			static function ( $left, $right ) {
+				return strcasecmp( $left['name'], $right['name'] );
+			}
+		);
+
+		$options[] = array(
+			'id'       => $event_id,
+			'title'    => get_the_title( $event_id ),
+			'date'     => $event_date,
+			'time'     => sanitize_text_field( (string) get_post_meta( $event_id, 'event_time', true ) ),
+			'location' => sanitize_text_field( (string) get_post_meta( $event_id, 'location', true ) ),
+			'hosts'    => array_values( $hosts ),
+		);
+	}
+
+	usort(
+		$options,
+		static function ( $left, $right ) {
+			return strcmp( $left['date'], $right['date'] );
+		}
+	);
+	return rest_ensure_response( $options );
+}
+
+function fenix_guest_registration_text( $data, $field, $label, $limit, $required = true ) {
+	if ( ! array_key_exists( $field, $data ) && ! $required ) {
+		return '';
+	}
+	if ( ! isset( $data[ $field ] ) || ! is_string( $data[ $field ] ) ) {
+		return new WP_Error( 'fenix_guest_registration_field', sprintf( 'Ange %s.', $label ), array( 'status' => 400 ) );
+	}
+	$value      = trim( sanitize_text_field( $data[ $field ] ) );
+	$characters = preg_match_all( '/[\s\S]/u', $value );
+	if ( ( $required && '' === $value ) || false === $characters || $characters > $limit ) {
+		return new WP_Error( 'fenix_guest_registration_field', sprintf( 'Kontrollera fältet %s.', $label ), array( 'status' => 400 ) );
+	}
+	return $value;
+}
+
+function fenix_register_public_guest( WP_REST_Request $request ) {
+	if ( strlen( $request->get_body() ) > 8192 ) {
+		return new WP_Error( 'fenix_guest_registration_too_large', 'Anmälan är för stor.', array( 'status' => 413 ) );
+	}
+	$data = $request->get_json_params();
+	if ( ! is_array( $data ) ) {
+		return new WP_Error( 'fenix_guest_registration_invalid', 'Kontrollera formuläret och försök igen.', array( 'status' => 400 ) );
+	}
+
+	$raw_event_id  = isset( $data['event_id'] ) ? $data['event_id'] : null;
+	$raw_inviter_id = isset( $data['inviter_id'] ) ? $data['inviter_id'] : null;
+	if ( ! is_numeric( $raw_event_id ) || (int) $raw_event_id <= 0 || (string) (int) $raw_event_id !== (string) $raw_event_id
+		|| ! is_numeric( $raw_inviter_id ) || (int) $raw_inviter_id <= 0 || (string) (int) $raw_inviter_id !== (string) $raw_inviter_id ) {
+		return new WP_Error( 'fenix_guest_registration_selection', 'Välj ett möte och vem som bjudit in dig.', array( 'status' => 400 ) );
+	}
+	if ( ! isset( $data['consent'] ) || true !== $data['consent'] ) {
+		return new WP_Error( 'fenix_guest_registration_consent', 'Du måste godkänna behandlingen av dina personuppgifter.', array( 'status' => 400 ) );
+	}
+
+	$name = fenix_guest_registration_text( $data, 'name', 'ditt namn', 200 );
+	if ( is_wp_error( $name ) ) {
+		return $name;
+	}
+	$company = fenix_guest_registration_text( $data, 'company', 'företag', 200, false );
+	if ( is_wp_error( $company ) ) {
+		return $company;
+	}
+	$phone = fenix_guest_registration_text( $data, 'phone', 'telefonnummer', 64 );
+	if ( is_wp_error( $phone ) ) {
+		return $phone;
+	}
+	$industry = fenix_guest_registration_text( $data, 'industry', 'bransch/expertområde', 200 );
+	if ( is_wp_error( $industry ) ) {
+		return $industry;
+	}
+	if ( ! isset( $data['email'] ) || ! is_string( $data['email'] ) ) {
+		return new WP_Error( 'fenix_guest_registration_email', 'Ange en giltig e-postadress.', array( 'status' => 400 ) );
+	}
+	$email = trim( $data['email'] );
+	if ( strlen( $email ) > 254 || ! is_email( $email ) || sanitize_email( $email ) !== $email ) {
+		return new WP_Error( 'fenix_guest_registration_email', 'Ange en giltig e-postadress.', array( 'status' => 400 ) );
+	}
+
+	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	if ( '' === $ip ) {
+		return new WP_Error( 'fenix_guest_registration_unavailable', 'Anmälan kunde inte skickas. Försök igen senare.', array( 'status' => 503 ) );
+	}
+	$rate_key = 'fenix_guest_rate_' . hash_hmac( 'sha256', $ip, wp_salt( 'nonce' ) );
+	$count    = (int) get_transient( $rate_key );
+	if ( $count >= 5 ) {
+		return new WP_Error( 'fenix_guest_registration_rate', 'För många försök. Försök igen senare.', array( 'status' => 429 ) );
+	}
+	if ( ! set_transient( $rate_key, $count + 1, HOUR_IN_SECONDS ) ) {
+		return new WP_Error( 'fenix_guest_registration_rate_unavailable', 'Anmälan kunde inte skickas. Försök igen senare.', array( 'status' => 503 ) );
+	}
+
+	$event_id  = (int) $raw_event_id;
+	$inviter_id = (int) $raw_inviter_id;
+	$result    = fenix_with_event_lock( $event_id, static function () use ( $event_id, $inviter_id, $name, $company, $email, $phone, $industry ) {
+		clean_post_cache( $event_id );
+		$event = get_post( $event_id );
+		if ( ! $event || 'event' !== $event->post_type || 'publish' !== $event->post_status ) {
+			return new WP_Error( 'fenix_guest_registration_event', 'Mötet är inte längre tillgängligt.', array( 'status' => 404 ) );
+		}
+		$event_date = preg_replace( '/\D+/', '', (string) get_post_meta( $event_id, 'event_date', true ) );
+		if ( ! preg_match( '/^\d{8}$/', $event_date ) || $event_date < current_time( 'Ymd' ) ) {
+			return new WP_Error( 'fenix_guest_registration_event', 'Mötet har redan varit eller saknar ett giltigt datum.', array( 'status' => 409 ) );
+		}
+
+		$signup_id = fenix_current_member_signup( $event_id, $inviter_id );
+		if ( ! $signup_id ) {
+			return new WP_Error( 'fenix_guest_registration_host', 'Den som bjudit in dig behöver först vara anmäld till mötet.', array( 'status' => 409 ) );
+		}
+		$host = get_userdata( $inviter_id );
+		if ( ! $host || ! is_email( $host->user_email ) ) {
+			return new WP_Error( 'fenix_guest_registration_host', 'Den valda värdens kontaktuppgifter är inte tillgängliga.', array( 'status' => 409 ) );
+		}
+
+		foreach ( fenix_event_signup_ids( $event_id ) as $event_signup_id ) {
+			if ( get_post_meta( $event_signup_id, 'cancelled_at', true ) ) {
+				continue;
+			}
+			foreach ( fenix_signup_guests( $event_signup_id ) as $existing_guest ) {
+				if ( isset( $existing_guest['email'] ) && strtolower( (string) $existing_guest['email'] ) === strtolower( $email ) ) {
+					return new WP_Error( 'fenix_guest_registration_duplicate', 'Den här e-postadressen är redan anmäld till mötet.', array( 'status' => 409 ) );
+				}
+			}
+		}
+
+		$count = fenix_prepare_event_count( $event_id );
+		if ( is_wp_error( $count ) ) {
+			return $count;
+		}
+		$capacity_error = fenix_event_capacity_error( $event_id );
+		if ( $capacity_error ) {
+			return $capacity_error;
+		}
+
+		$guests = fenix_signup_guests( $signup_id );
+		$guest  = array(
+			'id'              => wp_generate_uuid4(),
+			'name'            => $name,
+			'email'           => $email,
+			'company'         => $company,
+			'phone'           => $phone,
+			'industry'        => $industry,
+			'status'          => 'active',
+			'created_at'      => current_time( 'mysql' ),
+			'consent_at'      => gmdate( 'c' ),
+			'consent_version' => 'guest-registration-2026-11',
+		);
+		$guests[] = $guest;
+		$dirty = fenix_mark_count_dirty( $event_id );
+		if ( is_wp_error( $dirty ) ) {
+			return $dirty;
+		}
+		if ( ! fenix_write_verified_meta( $signup_id, 'fenix_guests', array_values( $guests ) ) ) {
+			return new WP_Error( 'fenix_guest_registration_save', 'Anmälan kunde inte sparas. Försök igen.', array( 'status' => 500 ) );
+		}
+		$count_result = fenix_finish_count_change( $event_id, $count + 1 );
+		if ( is_wp_error( $count_result ) ) {
+			return $count_result;
+		}
+
+		return array(
+			'guest' => $guest,
+			'event' => array(
+				'title'    => get_the_title( $event_id ),
+				'date'     => $event_date,
+				'time'     => sanitize_text_field( (string) get_post_meta( $event_id, 'event_time', true ) ),
+				'location' => sanitize_text_field( (string) get_post_meta( $event_id, 'location', true ) ),
+			),
+			'host'  => array(
+				'name'  => $host->display_name,
+				'email' => $host->user_email,
+			),
+		);
+	} );
+	if ( is_wp_error( $result ) ) {
+		return $result;
+	}
+
+	$guest       = $result['guest'];
+	$event       = $result['event'];
+	$host        = $result['host'];
+	$date_object = DateTime::createFromFormat( '!Ymd', $event['date'], wp_timezone() );
+	$date_label  = $date_object ? wp_date( 'j F Y', $date_object->getTimestamp() ) : $event['date'];
+	$meeting     = sprintf(
+		"Möte: %s\nDatum: %s\nTid: %s\nPlats: %s",
+		$event['title'],
+		$date_label,
+		$event['time'] ? $event['time'] : 'Ej angiven',
+		$event['location'] ? $event['location'] : 'Ej angiven'
+	);
+	$guest_message = sprintf(
+		"Hej %s,\n\nDin anmälan som gäst till Affärsnätverket Fenix är registrerad.\n\n%s\n\nVärd: %s\nVi ser fram emot att träffa dig!",
+		$guest['name'],
+		$meeting,
+		$host['name']
+	);
+	$notification_message = sprintf(
+		"Gäst anmäld till Affärsnätverket Fenix.\n\n%s\nGäst: %s\nFöretag: %s\nE-post: %s\nTelefon: %s\nBransch/expertområde: %s\nVärd: %s",
+		$meeting,
+		$guest['name'],
+		$guest['company'] ? $guest['company'] : 'Ej angivet',
+		$guest['email'],
+		$guest['phone'],
+		$guest['industry'],
+		$host['name']
+	);
+	$guest_email_sent = wp_mail( $guest['email'], 'Bekräftelse på din gästanmälan', $guest_message );
+	$host_email_sent  = wp_mail( $host['email'], 'En gäst är anmäld till mötet', $notification_message );
+	$team_email       = 'info@natverketfenix.se';
+	$team_email_sent  = strtolower( $team_email ) === strtolower( $host['email'] )
+		? true
+		: wp_mail( $team_email, 'Ny gästanmälan till Affärsnätverket Fenix', $notification_message );
+	$email_status     = array(
+		'guest'     => (bool) $guest_email_sent,
+		'inviter'   => (bool) $host_email_sent,
+		'team_lead' => (bool) $team_email_sent,
+	);
+	$all_emails_sent = ! in_array( false, $email_status, true );
+	if ( ! $all_emails_sent ) {
+		error_log( sprintf( 'Guest registration %s for event %d was saved, but one or more email notifications failed.', $guest['id'], $event_id ) );
+	}
+
+	return new WP_REST_Response(
+		array(
+			'message'       => $all_emails_sent
+				? 'Din gästanmälan är registrerad. En bekräftelse har skickats till din e-post.'
+				: 'Din gästanmälan är registrerad, men ett eller flera e-postmeddelanden kunde inte skickas. Kontakta info@natverketfenix.se vid frågor.',
+			'email_status'  => $email_status,
+		),
+		201
+	);
 }
 
 function fenix_remove_event_guest( WP_REST_Request $request ) {

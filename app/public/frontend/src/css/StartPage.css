@@ -118,7 +118,7 @@
   padding:4rem 1rem;
 }
 .start-gate h2{color:#333;font-size:1.8rem}
-.start-gate p{color:#555;margin:.5rem 0 1.5rem}
+.start-gate p{color:#555;margin:.5rem 0 1.5rem;text-align:center}
 .btn-primary{background:#f26522;color:#fff;border:none;border-radius:8px;padding:.6rem 1.4rem;font-size:1rem;cursor:pointer}
 
 @media print{

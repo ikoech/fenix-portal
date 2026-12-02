@@ -5,6 +5,14 @@ import '../css/ApplicationPage.css'
 const fields = [
   { name: 'fornamn', label: 'Förnamn', autoComplete: 'given-name', maxLength: 100 },
   { name: 'efternamn', label: 'Efternamn', autoComplete: 'family-name', maxLength: 100 },
+  {
+    name: 'usernamn',
+    label: 'Användarnamn',
+    autoComplete: 'username',
+    maxLength: 60,
+    pattern: '[A-Za-z0-9_.@-]+',
+    title: 'Använd bokstäver, siffror, punkter, understreck, bindestreck eller @.'
+  },
   { name: 'e-postadress', label: 'E-postadress', type: 'email', autoComplete: 'email', maxLength: 100 },
   { name: 'telefonnummer', label: 'Telefonnummer', type: 'tel', autoComplete: 'tel' },
   { name: 'foretagsnamn', label: 'Fullständigt företagsnamn', autoComplete: 'organization' },
@@ -67,7 +75,7 @@ function ApplicationPage() {
                 {field.multiline ? (
                   <textarea id={`application-${field.name}`} name={field.name} placeholder={field.label.split(' (')[0]} rows="3" maxLength={field.maxLength} required />
                 ) : (
-                  <input id={`application-${field.name}`} name={field.name} type={field.type || 'text'} placeholder={field.label} autoComplete={field.autoComplete} maxLength={field.maxLength || 200} required />
+                  <input id={`application-${field.name}`} name={field.name} type={field.type || 'text'} placeholder={field.label} autoComplete={field.autoComplete} maxLength={field.maxLength || 200} pattern={field.pattern} title={field.title} autoCapitalize={field.name === 'usernamn' ? 'none' : undefined} spellCheck={field.name === 'usernamn' ? false : undefined} required />
                 )}
               </div>
             ))}

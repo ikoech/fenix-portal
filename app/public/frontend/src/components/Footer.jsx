@@ -82,7 +82,8 @@ function Footer() {
 
       <div className="footer-bottom">
         <p>Copyright © {currentYear} · Nätverket Fenix</p>
-        <p>Webbsida skapad av Pink Dog Media</p>
+        <p>Webbsida skapad av <a href="https://www.pinkdogmedia.se/">Pink Dog Media</a></p>
+
       </div>
     </footer>
   )

@@ -70,6 +70,7 @@ function Header({
             <button className={`tab ${activeTab === 'events' ? 'active' : ''}`} onClick={() => setActiveTab('events')}>Evenemang</button>
             <button className={`tab ${activeTab === 'members' ? 'active' : ''}`} onClick={() => setActiveTab('members')}>Medlemmar</button>
             <button className={`tab ${activeTab === 'application' ? 'active' : ''}`} onClick={() => setActiveTab('application')}>Bli medlem</button>
+            <button className={`tab ${activeTab === 'guest-application' ? 'active' : ''}`} onClick={() => setActiveTab('guest-application')}>Besök oss</button>
             {user ? (
               <>
                 {isAdmin && (

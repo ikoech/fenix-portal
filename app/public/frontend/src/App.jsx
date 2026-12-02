@@ -15,13 +15,16 @@ import AdminTab from './components/AdminTab'
 import { fetchUserProfile } from './api/auth'
 import StartPage from './components/StartPage'
 import ApplicationPage from './components/ApplicationPage'
+import GuestApplication from './components/GuestApplication'
 import './App.css'
 
 function getInitialTab() {
   const params = new URLSearchParams(window.location.search)
   const tabParam = params.get('tab')
-  if (!tabParam && window.location.pathname.replace(/\/+$/, '') === '/bli-medlem') return 'application'
-  const validTabs = ['start', 'events', 'profile', 'admin', 'members', 'tfa', 'Documents', 'contact', 'integrity-policy', 'bylaws', 'application']
+  const pathname = window.location.pathname.replace(/\/+$/, '')
+  if (!tabParam && pathname === '/bli-medlem') return 'application'
+  if (!tabParam && pathname === '/gastanmalan') return 'guest-application'
+  const validTabs = ['start', 'events', 'profile', 'admin', 'members', 'tfa', 'Documents', 'contact', 'integrity-policy', 'bylaws', 'application', 'guest-application']
   return tabParam && validTabs.includes(tabParam) ? tabParam : 'start'
 }
 
@@ -112,7 +115,7 @@ function App() {
         onRequestLogin={() => setShowLogin(true)}
       />
 
-      <main className={activeTab === 'integrity-policy' ? 'main--integrity-policy' : activeTab === 'members' ? 'main--members' : undefined}>
+      <main className={activeTab === 'integrity-policy' ? 'main--integrity-policy' : activeTab === 'members' ? 'main--members' : activeTab === 'guest-application' ? 'main--guest-application' : undefined}>
         {error && !showLogin && <p className="error-msg" role="alert">{error}</p>}
         {activeTab === 'events' && (
           <EventsTab user={user} onRequireLogin={() => setShowLogin(true)} />
@@ -122,6 +125,7 @@ function App() {
         {activeTab === 'integrity-policy' && <IntegrityPolicyPage />}
         {activeTab === 'bylaws' && <BylawsPage />}
         {activeTab === 'application' && <ApplicationPage />}
+        {activeTab === 'guest-application' && <GuestApplication />}
         {user && activeTab === 'admin' && <AdminTab user={user} />}
         {user && activeTab === 'profile' && <ProfileTab user={user} onPasswordChanged={handlePasswordChanged} />}
         {user && activeTab === 'tfa' && <TfaTab user={user} />}

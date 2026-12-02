@@ -5,6 +5,7 @@ import '../css/ApplicationsAdmin.css'
 const fieldLabels = [
   ['fornamn', 'Förnamn'],
   ['efternamn', 'Efternamn'],
+  ['usernamn', 'Användarnamn'],
   ['e-postadress', 'E-postadress'],
   ['telefonnummer', 'Telefonnummer'],
   ['foretagsnamn', 'Företag'],

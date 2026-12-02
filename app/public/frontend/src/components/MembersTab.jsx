@@ -15,13 +15,77 @@ function MemberPhoto({ member, className = '' }) {
   )
 }
 
+function MemberPortrait({ member }) {
+  const portrait = member.acf?.profile_photo_url
+
+  if (portrait) {
+    return (
+      <img
+        className="member-detail-portrait"
+        src={portrait}
+        alt={`Profilbild för ${member.name || 'medlemmen'}`}
+      />
+    )
+  }
+
+  return (
+    <div className="member-detail-portrait member-detail-portrait--placeholder" aria-hidden="true">
+      {(member.name || 'M').charAt(0).toUpperCase()}
+    </div>
+  )
+}
+
+function MemberBio({ bio }) {
+  const blocks = bio.split(/\r?\n\s*\r?\n/).map(block => block.trim()).filter(Boolean)
+  const content = []
+
+  blocks.forEach(block => {
+    let paragraphLines = []
+    let listItems = []
+
+    const addParagraph = () => {
+      if (paragraphLines.length) {
+        content.push(<p key={`paragraph-${content.length}`}>{paragraphLines.join(' ')}</p>)
+        paragraphLines = []
+      }
+    }
+
+    const addList = () => {
+      if (listItems.length) {
+        content.push(
+          <ul key={`list-${content.length}`}>
+            {listItems.map((item, index) => <li key={index}>{item}</li>)}
+          </ul>
+        )
+        listItems = []
+      }
+    }
+
+    block.split(/\r?\n/).map(line => line.trim()).filter(Boolean).forEach(line => {
+      const bullet = line.match(/^(?:[-*•]\s+)(.+)$/)
+      if (bullet) {
+        addParagraph()
+        listItems.push(bullet[1])
+      } else {
+        addList()
+        paragraphLines.push(line)
+      }
+    })
+
+    addParagraph()
+    addList()
+  })
+
+  return content
+}
+
 function MemberDetails({ member, onBack }) {
   const { acf = {} } = member
   const contactItems = [
     ['Telefon', acf.phone, false],
     ['E-post', member.email, false],
-    ['LinkedIn', acf.linkedin, true],
     ['Webbplats', acf.website, true],
+    ['LinkedIn', acf.linkedin, true],
   ]
 
   return (
@@ -30,14 +94,24 @@ function MemberDetails({ member, onBack }) {
         <button type="button" className="member-detail-back" onClick={onBack}>
           <span aria-hidden="true">←</span> Tillbaka till medlemmar
         </button>
-        <h2>{member.name || 'Medlem'}</h2>
-        {acf.company && <p>{acf.company}</p>}
+        <h2>{acf.company || member.name || 'Medlem'}</h2>
       </div>
 
       <div className="member-detail-layout">
         <article className="member-detail-copy">
-          {acf.company && <p className="member-detail-company">{acf.company}</p>}
-          {acf.bio ? <p>{acf.bio}</p> : <p>Information om medlemmen kommer snart.</p>}
+          {acf.photo && (
+            <img
+              className="member-detail-company-logo"
+              src={acf.photo}
+              alt={`Logotyp för ${acf.company || member.name || 'företaget'}`}
+            />
+          )}
+          <div className="member-detail-bio">
+            <h3>Om företaget</h3>
+            {acf.bio
+              ? <MemberBio bio={acf.bio} />
+              : <p>Information om medlemmen kommer snart.</p>}
+          </div>
           {acf.industry && (
             <div className="member-detail-industry">
               <strong>Bransch</strong>
@@ -48,9 +122,9 @@ function MemberDetails({ member, onBack }) {
 
         <aside className="member-detail-card" aria-label={`Kontaktuppgifter för ${member.name}`}>
           <div className="member-detail-identity">
-            <MemberPhoto member={member} className="member-detail-photo" />
+            <MemberPortrait member={member} />
             <div>
-              <h3>{member.name || 'Medlem'}</h3>
+              {member.name && member.name !== (acf.company || '') && <h3>{member.name}</h3>}
               {acf.role && <p>{acf.role}</p>}
             </div>
           </div>
@@ -62,6 +136,16 @@ function MemberDetails({ member, onBack }) {
                 <dd>
                   {!value ? (
                     <span className="member-detail-unavailable">Ej angiven</span>
+                  ) : label === 'LinkedIn' ? (
+                    <a
+                      className="member-linkedin-button"
+                      href={value}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span className="member-linkedin-icon" aria-hidden="true">in</span>
+                      LinkedIn
+                    </a>
                   ) : isExternal ? (
                     <a href={value} target="_blank" rel="noopener noreferrer">{value}</a>
                   ) : label === 'E-post' ? (

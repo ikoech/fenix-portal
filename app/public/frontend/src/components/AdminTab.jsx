@@ -1,9 +1,32 @@
 import { useState, useEffect } from 'react'
-import { updateEvent, deleteEvent } from '../api/admin'
+import { updateEvent, deleteEvent, fetchAllWithCount } from '../api/admin'
 import { updateMember, deleteMember } from '../api/members'
 import { WP_API, FENIX_API } from '../api/config'
 import ApplicationsAdmin from './ApplicationsAdmin'
 import '../css/AdminTab.css'
+
+function getCreateMemberError(error, username, email) {
+  switch (error?.code) {
+    case 'existing_user_login':
+      return `Användarnamnet "${username}" används redan. Välj ett annat användarnamn.`
+    case 'existing_user_email':
+      return `E-postadressen "${email}" används redan av en annan medlem.`
+    case 'rest_user_invalid_username':
+    case 'invalid_username':
+      return 'Användarnamnet är ogiltigt. Kontrollera stavningen och tecknen.'
+    case 'rest_user_invalid_email':
+      return 'E-postadressen är ogiltig. Kontrollera stavningen.'
+    default:
+      return error?.message || 'Kunde inte skapa medlemmen.'
+  }
+}
+
+function normalizeUsername(value) {
+  return value
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .trim()
+}
 
 function AdminTab({ user }) {
   const [stats, setStats] = useState(null)
@@ -24,6 +47,7 @@ function AdminTab({ user }) {
     bio: '',
     interests: '',
     photo: '',
+    profilePhoto: '',
     linkedin: ''
   })
   const [addStatus, setAddStatus] = useState('')
@@ -40,23 +64,14 @@ function AdminTab({ user }) {
   async function loadAdminData() {
     try {
       const authHeader = sessionStorage.getItem('fenix_auth')
-      const headers = { 'Authorization': authHeader }
-
-      const [membersRes, eventsRes, signupsRes, tfaRes, seekingRes, docsRes] = await Promise.all([
-        fetch(`${WP_API}/users`, { headers }),
-        fetch(`${WP_API}/event`, { headers }),
-        fetch(`${WP_API}/event-signups`, { headers }),
-        fetch(`${WP_API}/tfa`, { headers }),
-        fetch(`${WP_API}/seeking`, { headers }),
-        fetch(`${WP_API}/documents`, { headers })
+      const [membersData, eventsData, signupsData, tfaData, seekingData, docsData] = await Promise.all([
+        fetchAllWithCount('users', authHeader),
+        fetchAllWithCount('event', authHeader),
+        fetchAllWithCount('event-signups', authHeader),
+        fetchAllWithCount('tfa', authHeader),
+        fetchAllWithCount('seeking', authHeader),
+        fetchAllWithCount('documents', authHeader)
       ])
-      // Check for errors in responses
-      const membersData = await membersRes.json()
-      const eventsData = await eventsRes.json()
-      const signupsData = await signupsRes.json()
-      const tfaData = await tfaRes.json()
-      const seekingData = await seekingRes.json()
-      const docsData = await docsRes.json()
 
       setStats({
         members: membersData.length,
@@ -144,8 +159,8 @@ function AdminTab({ user }) {
     }
     // Validate input fields
     const name = newMember.name.trim()
-    const username = newMember.username.trim()
-    const email = newMember.email.trim()
+    const username = normalizeUsername(newMember.username)
+    const email = newMember.email.normalize('NFKC').trim()
     if (!name) {
       reportValidationError('Namn är obligatoriskt.')
       return
@@ -154,8 +169,12 @@ function AdminTab({ user }) {
       reportValidationError('Användarnamn är obligatoriskt.')
       return
     }
-    if (username.length > 60 || !/^[a-zA-Z0-9_.-]+$/.test(username)) {
-      reportValidationError('Användarnamnet måste vara 1–60 tecken och får endast innehålla bokstäver, siffror, punkter, understreck eller bindestreck.')
+    if (username.length > 60) {
+      reportValidationError('Användarnamnet får innehålla högst 60 tecken.')
+      return
+    }
+    if (!/^[a-zA-Z0-9_.-]+$/.test(username)) {
+      reportValidationError('Användarnamnet innehåller ogiltiga tecken. Använd endast bokstäverna A–Z, siffror, punkter, understreck eller bindestreck.')
       return
     }
     if (!email) {
@@ -179,6 +198,23 @@ function AdminTab({ user }) {
 
     setIsAddingMember(true)
     try {
+      const availabilityParams = new URLSearchParams({ username, email })
+      const availabilityRes = await fetch(`${FENIX_API}/users/availability?${availabilityParams}`, {
+        headers: { 'Authorization': authHeader }
+      })
+      const availability = await availabilityRes.json().catch(() => null)
+      if (!availabilityRes.ok) {
+        throw new Error(availability?.message || `Kunde inte kontrollera medlemsuppgifterna (${availabilityRes.status})`)
+      }
+      if (!availability.username_available) {
+        reportValidationError(`Användarnamnet "${username}" används redan. Välj ett annat användarnamn.`)
+        return
+      }
+      if (!availability.email_available) {
+        reportValidationError(`E-postadressen "${email}" används redan av en annan medlem.`)
+        return
+      }
+
       const res = await fetch(`${WP_API}/users`, {
         method: 'POST',
         headers: {
@@ -196,7 +232,7 @@ function AdminTab({ user }) {
 
       const created = await res.json().catch(() => null)
       if (!res.ok) {
-        throw new Error(created?.message || `Kunde inte skapa medlemmen (${res.status})`)
+        throw new Error(getCreateMemberError(created, username, email))
       }
 
       const savedMember = {
@@ -209,6 +245,7 @@ function AdminTab({ user }) {
           bio: newMember.bio.trim(),
           interests: newMember.interests.trim(),
           photo: newMember.photo.trim(),
+          profile_photo_url: newMember.profilePhoto.trim(),
           linkedin: newMember.linkedin.trim()
         }
       }
@@ -242,6 +279,7 @@ function AdminTab({ user }) {
           bio: '',
           interests: '',
           photo: '',
+          profilePhoto: '',
           linkedin: ''
         })
         setAddStatus(`Medlemmen skapades, men profiluppgifterna kunde inte sparas: ${profileError.message}`)
@@ -261,6 +299,7 @@ function AdminTab({ user }) {
         bio: '',
         interests: '',
         photo: '',
+        profilePhoto: '',
         linkedin: ''
       })
       setAddStatus('Medlemmen har skapats! Hen kan logga in via inloggningssidan.')
@@ -387,8 +426,12 @@ function AdminTab({ user }) {
                 <input id="new-member-interests" value={newMember.interests} onChange={e => setNewMember({ ...newMember, interests: e.target.value })} />
               </div>
               <div className="form-group">
-                <label htmlFor="new-member-photo">Bild-URL</label>
+                <label htmlFor="new-member-photo">Företagslogotyp-URL</label>
                 <input id="new-member-photo" type="url" value={newMember.photo} onChange={e => setNewMember({ ...newMember, photo: e.target.value })} placeholder="https://..." />
+              </div>
+              <div className="form-group">
+                <label htmlFor="new-member-profile-photo">Profilbild-URL</label>
+                <input id="new-member-profile-photo" type="url" value={newMember.profilePhoto} onChange={e => setNewMember({ ...newMember, profilePhoto: e.target.value })} placeholder="https://..." />
               </div>
               <div className="form-group">
                 <label htmlFor="new-member-linkedin">LinkedIn</label>
@@ -517,10 +560,19 @@ function AdminTab({ user }) {
               />
             </div>
             <div className="form-group">
-              <label>Bild-URL</label>
+              <label>Företagslogotyp-URL</label>
               <input
                 value={editingMember.acf?.photo || ''}
                 onChange={e => setEditingMember({...editingMember, acf: {...editingMember.acf, photo: e.target.value}})}
+                placeholder="https://..."
+              />
+            </div>
+            <div className="form-group">
+              <label>Profilbild-URL</label>
+              <input
+                type="url"
+                value={editingMember.acf?.profile_photo_url || ''}
+                onChange={e => setEditingMember({...editingMember, acf: {...editingMember.acf, profile_photo_url: e.target.value}})}
                 placeholder="https://..."
               />
             </div>

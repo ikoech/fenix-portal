@@ -116,6 +116,21 @@ function fenix_submit_application( WP_REST_Request $request ) {
 	if ( ! is_array( $data ) ) {
 		return fenix_application_error( 'fenix_invalid_application', 'Kontrollera ansökan och försök igen.', 400 );
 	}
+	if ( ! isset( $data['usernamn'] ) || ! is_string( $data['usernamn'] ) ) {
+		return fenix_application_error( 'fenix_application_username', 'Ange ett användarnamn.', 400 );
+	}
+	$username = trim( $data['usernamn'] );
+	$sanitized_username = sanitize_user( $username, true );
+	if ( '' === $username || $username !== $sanitized_username || strlen( $sanitized_username ) > 60 || ! validate_username( $sanitized_username ) ) {
+		return fenix_application_error(
+			'fenix_application_username',
+			'Användarnamnet måste innehålla högst 60 tecken och får bara innehålla bokstäver, siffror, punkter, understreck, bindestreck eller @.',
+			400
+		);
+	}
+	if ( username_exists( $sanitized_username ) ) {
+		return fenix_application_error( 'fenix_application_username_taken', 'Användarnamnet är upptaget. Välj ett annat.', 409 );
+	}
 	$values = array();
 	foreach ( fenix_application_fields() as $name => $label ) {
 		if ( 'samtycke_godkant' === $name ) {
@@ -145,7 +160,7 @@ function fenix_submit_application( WP_REST_Request $request ) {
 		return fenix_application_error( 'fenix_application_address', 'Ansökan kunde inte skickas. Försök igen senare.', 503 );
 	}
 	$rate_key = 'fenix_app_rate_' . hash_hmac( 'sha256', $ip, wp_salt( 'nonce' ) );
-	return fenix_application_lock( $rate_key, static function () use ( $rate_key, $values, $keys ) {
+	return fenix_application_lock( $rate_key, static function () use ( $rate_key, $username, $values, $keys ) {
 		$count = (int) get_transient( $rate_key );
 		if ( $count >= 5 ) {
 			return fenix_application_error( 'fenix_application_rate', 'För många försök. Försök igen senare.', 429 );
@@ -167,6 +182,10 @@ function fenix_submit_application( WP_REST_Request $request ) {
 				wp_delete_post( $id, true );
 				return fenix_application_error( 'fenix_application_save', 'Ansökan kunde inte sparas. Försök igen.', 500 );
 			}
+		}
+		if ( ! fenix_application_set_meta( $id, '_fenix_application_username', $username ) ) {
+			wp_delete_post( $id, true );
+			return fenix_application_error( 'fenix_application_save', 'Användarnamnet kunde inte sparas. Försök igen.', 500 );
 		}
 		update_post_meta( $id, '_fenix_consent_at', gmdate( 'c' ) );
 		update_post_meta( $id, '_fenix_consent_version', 'application-2026-11' );
@@ -190,7 +209,10 @@ function fenix_application_data( $id ) {
 		'state'      => get_post_meta( $id, '_fenix_application_state', true ),
 		'mail_state' => get_post_meta( $id, '_fenix_application_mail', true ),
 		'account_created' => (bool) get_post_meta( $id, '_fenix_application_user', true ),
-		'fields'     => $values,
+		'fields'     => array_merge(
+			$values,
+			array( 'usernamn' => (string) get_post_meta( $id, '_fenix_application_username', true ) )
+		),
 	);
 }
 
@@ -240,7 +262,7 @@ function fenix_review_application( $id, $action ) {
 		if ( 'reject' === $action ) {
 			$can_reject_provisioning = 'provisioning' === $state &&
 				! get_post_meta( $id, '_fenix_application_user', true ) &&
-				! username_exists( 'fenix-application-' . $id );
+				! username_exists( (string) get_post_meta( $id, '_fenix_application_username', true ) );
 			if ( 'pending' !== $state && ! $can_reject_provisioning ) {
 				return fenix_application_error( 'fenix_application_state', 'Ansökan kan inte avvisas i sitt nuvarande läge.', 409 );
 			}
@@ -260,7 +282,12 @@ function fenix_review_application( $id, $action ) {
 			if ( email_exists( $fields['e-postadress'] ) ) {
 				return fenix_application_error( 'fenix_application_duplicate', 'E-postadressen används redan av ett konto. Kontrollera ansökan manuellt.', 409 );
 			}
-			$username = 'fenix-application-' . $id;
+			$username = isset( $fields['usernamn'] ) && '' !== $fields['usernamn']
+				? sanitize_user( (string) $fields['usernamn'], true )
+				: 'fenix-application-' . $id;
+			if ( '' === $username || ! validate_username( $username ) ) {
+				return fenix_application_error( 'fenix_application_username', 'Ansökan saknar ett giltigt användarnamn. Kontrollera ansökan manuellt.', 409 );
+			}
 			if ( username_exists( $username ) ) {
 				return fenix_application_error( 'fenix_application_duplicate', 'Ett konto med ansökans användarnamn finns redan. Kontrollera ansökan manuellt.', 409 );
 			}

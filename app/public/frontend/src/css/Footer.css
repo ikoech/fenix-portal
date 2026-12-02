@@ -113,6 +113,10 @@
   margin: 0;
 }
 
+.footer-bottom a {
+  color: inherit;
+}
+
 /* Mobile */
 @media (max-width: 768px) {
   .footer-container {

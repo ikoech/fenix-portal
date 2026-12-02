@@ -38,6 +38,8 @@ server must serve the React app for `/bli-medlem` as well as `/portal`. CPT UI
 must register `fenix_application`, and its ACF group must contain the fields
 `fornamn`, `efternamn`, `e-postadress`, `telefonnummer`, `foretagsnamn`,
 `organisationsnummer`, `roll`, `bransch`, `referenser` and `samtycke_godkant`.
+The submitted `usernamn` is stored separately as post metadata because it is
+used as the approved member's WordPress login.
 The form requires all of them. The plugin hides the CPT's normal WordPress UI,
 REST endpoint, archive and public queries; administrators review applications
 in the portal's Admin > Ansökningar section instead.

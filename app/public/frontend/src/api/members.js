@@ -51,6 +51,22 @@ export async function updateMember(authHeader, userId, data) {
   return readResponse(res, 'Kunde inte uppdatera medlemmen')
 }
 
+export async function uploadMemberPhoto(authHeader, userId, file) {
+  if (!authHeader) throw new Error('Du är inte inloggad. Logga in och försök igen.')
+  if (!userId) throw new Error('Det gick inte att identifiera medlemmen som ska uppdateras.')
+  if (!(file instanceof File)) throw new Error('Välj en bild att ladda upp.')
+
+  const form = new FormData()
+  form.append('photo', file)
+
+  const res = await fetch(`${FENIX_API}/users/${userId}/photo`, {
+    method: 'POST',
+    headers: { Authorization: authHeader },
+    body: form
+  })
+  return readResponse(res, 'Kunde inte ladda upp profilbilden')
+}
+
 export async function changePassword(authHeader, currentPassword, newPassword) {
   if (!authHeader) throw new Error('Du är inte inloggad. Logga in och försök igen.')
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchEvents, fetchEventSignupSummary } from '../api/events'
 import { fetchMemberDirectory } from '../api/directory'
-import { WP_API as API } from '../api/config'
+import { WP_API as API, FENIX_API } from '../api/config'
 import { parseEventDate as parseAcfDate, selectNextEvent, buildRosterPrintHtml, downloadRosterCSV } from '../utils/eventRoster'
 import { getGuestStatus } from '../utils/guestStatus'
 import '../css/GuestStatus.css'
@@ -52,8 +52,12 @@ export default function StartPage({ user }) {
 
     async function load() {
       try {
-        // Member count via X-WP Total header
-        const usersRes = await fetch(`${API}/users?per_page=1`, { headers })
+        // The core users endpoint is admin-only; the public member directory
+        // exposes the same total through its pagination header.
+        const usersRes = await fetch(`${FENIX_API}/members?per_page=1&page=1`, { headers })
+        if (!usersRes.ok) {
+          throw new Error('Kunde inte hämta det totala medlemsantalet.')
+        }
         const memberCount = Number(usersRes.headers.get('X-WP-Total')) || 0
 
         // Events ascending by ACF date (client-side sort since meta isn't queryable)

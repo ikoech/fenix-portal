@@ -161,6 +161,26 @@
   resize: vertical;
 }
 
+.form-group input[type="file"] {
+  padding: 6px;
+}
+
+.profile-upload-help,
+.profile-upload-file {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.profile-upload-help {
+  color: #697583;
+}
+
+.profile-upload-file {
+  color: #0f7779;
+  font-weight: 600;
+}
+
 .profile-form textarea {
   font-family: inherit;
 }

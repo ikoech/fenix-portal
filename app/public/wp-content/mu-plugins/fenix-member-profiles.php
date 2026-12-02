@@ -15,6 +15,33 @@ add_action(
 	static function () {
 		register_rest_route(
 			'fenix/v1',
+			'/users/availability',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => 'fenix_get_member_availability',
+				'permission_callback' => static function () {
+					return current_user_can( 'create_users' );
+				},
+				'args'                => array(
+					'username' => array(
+						'required'          => true,
+						'type'              => 'string',
+						'sanitize_callback' => static function ( $value ) {
+							return sanitize_user( $value, true );
+						},
+					),
+					'email'    => array(
+						'required'          => true,
+						'type'              => 'string',
+						'format'            => 'email',
+						'sanitize_callback' => 'sanitize_email',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'fenix/v1',
 			'/users/(?P<id>\d+)',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -50,6 +77,29 @@ add_action(
 
 		register_rest_route(
 			'fenix/v1',
+			'/users/(?P<id>\d+)/photo',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => 'fenix_upload_member_photo',
+				'permission_callback' => static function ( WP_REST_Request $request ) {
+					$user_id = absint( $request['id'] );
+					return is_user_logged_in() && (
+						get_current_user_id() === $user_id ||
+						current_user_can( 'edit_user', $user_id )
+					);
+				},
+				'args'                => array(
+					'id' => array(
+						'required'          => true,
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+					),
+				),
+			)
+		);
+
+		register_rest_route(
+			'fenix/v1',
 			'/members',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -75,6 +125,18 @@ add_action(
 		);
 	}
 );
+
+function fenix_get_member_availability( WP_REST_Request $request ) {
+	$username = $request->get_param( 'username' );
+	$email    = $request->get_param( 'email' );
+
+	return rest_ensure_response(
+		array(
+			'username_available' => ! username_exists( $username ),
+			'email_available'    => ! email_exists( $email ),
+		)
+	);
+}
 
 add_filter( 'jwt_auth_token_before_sign', 'fenix_add_password_token_version', 10, 2 );
 add_filter( 'determine_current_user', 'fenix_reject_outdated_password_tokens', 20 );
@@ -197,7 +259,7 @@ add_filter(
 
 		$acf  = isset( $data['acf'] ) && is_array( $data['acf'] ) ? $data['acf'] : array();
 
-		foreach ( array( 'company', 'phone', 'bio', 'interests', 'industry', 'role', 'expertise', 'specific_search', 'deputy', 'website', 'linkedin', 'avatar_url' ) as $field ) {
+		foreach ( array( 'company', 'phone', 'bio', 'interests', 'industry', 'role', 'expertise', 'specific_search', 'deputy', 'website', 'linkedin', 'avatar_url', 'profile_photo_url' ) as $field ) {
 			$acf[ $field ] = (string) get_user_meta( $user->ID, $field, true );
 		}
 		$acf['photo'] = $acf['avatar_url'];
@@ -254,7 +316,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 		}
 	}
 
-	foreach ( array( 'company', 'phone', 'bio', 'interests', 'industry', 'role', 	'expertise', 'specific_search', 'deputy', 'avatar_url', 'photo', 'linkedin', 'website' ) as $field ) {
+	foreach ( array( 'company', 'phone', 'bio', 'interests', 'industry', 'role', 'expertise', 'specific_search', 'deputy', 'avatar_url', 'photo', 'profile_photo_url', 'linkedin', 'website' ) as $field ) {
 		if ( array_key_exists( $field, $acf ) && ! is_scalar( $acf[ $field ] ) ) {
 			return new WP_Error(
 				'fenix_invalid_profile_value',
@@ -351,6 +413,7 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 
 	$url_fields = array(
 		'avatar_url' => 'photo',
+		'profile_photo_url' => 'profile_photo_url',
 		'linkedin'   => 'linkedin',
 		'website'    => 'website',
 	);
@@ -362,6 +425,112 @@ function fenix_update_member_profile( WP_REST_Request $request ) {
 	}
 
 	return rest_ensure_response( fenix_get_member_profile_data( $user_id ) );
+}
+
+function fenix_upload_member_photo( WP_REST_Request $request ) {
+	$user_id = absint( $request['id'] );
+	if ( ! get_userdata( $user_id ) ) {
+		return new WP_Error(
+			'fenix_member_not_found',
+			'The member does not exist.',
+			array( 'status' => 404 )
+		);
+	}
+
+	$file = isset( $_FILES['photo'] ) ? $_FILES['photo'] : null;
+	if ( ! is_array( $file ) || empty( $file['tmp_name'] ) ) {
+		return new WP_Error(
+			'fenix_photo_required',
+			'Choose an image to upload.',
+			array( 'status' => 400 )
+		);
+	}
+	if ( ! empty( $file['error'] ) ) {
+		return new WP_Error(
+			'fenix_photo_upload_failed',
+			'The image could not be uploaded.',
+			array( 'status' => 400 )
+		);
+	}
+
+	$max_size = 5 * 1024 * 1024;
+	if ( empty( $file['size'] ) || (int) $file['size'] > $max_size ) {
+		return new WP_Error(
+			'fenix_photo_too_large',
+			'The image must be no larger than 5 MB.',
+			array( 'status' => 400 )
+		);
+	}
+
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	require_once ABSPATH . 'wp-admin/includes/media.php';
+
+	$filetype = wp_check_filetype_and_ext(
+		$file['tmp_name'],
+		$file['name'],
+		array(
+			'jpg|jpeg' => 'image/jpeg',
+			'png'      => 'image/png',
+			'gif'      => 'image/gif',
+			'webp'     => 'image/webp',
+		)
+	);
+	if ( empty( $filetype['type'] ) || empty( $filetype['ext'] ) ) {
+		return new WP_Error(
+			'fenix_invalid_photo_type',
+			'Use a JPG, PNG, GIF or WebP image.',
+			array( 'status' => 400 )
+		);
+	}
+
+	$uploaded = wp_handle_upload( $file, array( 'test_form' => false ) );
+	if ( isset( $uploaded['error'] ) ) {
+		return new WP_Error(
+			'fenix_photo_upload_failed',
+			$uploaded['error'],
+			array( 'status' => 400 )
+		);
+	}
+
+	$attachment_id = wp_insert_attachment(
+		array(
+			'post_author'    => $user_id,
+			'post_mime_type' => $uploaded['type'],
+			'post_title'     => sanitize_file_name( pathinfo( $file['name'], PATHINFO_FILENAME ) ),
+			'post_status'    => 'inherit',
+		),
+		$uploaded['file']
+	);
+	if ( is_wp_error( $attachment_id ) || ! $attachment_id ) {
+		wp_delete_file( $uploaded['file'] );
+		return new WP_Error(
+			'fenix_photo_save_failed',
+			'The uploaded image could not be saved.',
+			array( 'status' => 500 )
+		);
+	}
+
+	$metadata = wp_generate_attachment_metadata( $attachment_id, $uploaded['file'] );
+	if ( $metadata ) {
+		wp_update_attachment_metadata( $attachment_id, $metadata );
+	}
+
+	$url = esc_url_raw( $uploaded['url'] );
+	if ( ! update_user_meta( $user_id, 'profile_photo_url', $url ) ) {
+		wp_delete_attachment( $attachment_id, true );
+		return new WP_Error(
+			'fenix_photo_save_failed',
+			'The profile image could not be assigned.',
+			array( 'status' => 500 )
+		);
+	}
+
+	return rest_ensure_response(
+		array(
+			'url' => $url,
+		)
+	);
 }
 
 function fenix_change_member_password( WP_REST_Request $request ) {
@@ -449,6 +618,7 @@ function fenix_get_member_profile_data( $user_id ) {
 			'website',
 			'linkedin',
 			'avatar_url',
+			'profile_photo_url',
 		) as $field
 	) {
 		$acf[ $field ] = get_user_meta( $user_id, $field, true );
@@ -485,6 +655,7 @@ function fenix_get_public_member_profile_data( $user_id ) {
 			'website'         => fenix_public_profile_url( $acf['website'] ),
 			'linkedin'        => fenix_public_profile_url( $acf['linkedin'] ),
 			'photo'           => fenix_public_profile_url( $acf['avatar_url'] ),
+			'profile_photo_url' => fenix_public_profile_url( $acf['profile_photo_url'] ),
 		),
 	);
 }

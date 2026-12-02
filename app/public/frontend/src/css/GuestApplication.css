@@ -1,0 +1,268 @@
+.guest-application {
+  color: #202728;
+  margin: 0 auto;
+  max-width: 720px;
+  padding: 2rem 0 4rem;
+  text-align: left;
+}
+
+.guest-application p {
+  text-align: left;
+}
+
+.guest-application-heading {
+  margin: 0 auto 2rem;
+  text-align: center;
+}
+
+.guest-application-heading p {
+  color: #df8b24;
+  font-size: .85rem;
+  font-weight: 700;
+  margin: 0 0 .45rem;
+  text-align: center;
+}
+
+.guest-application-heading h1 {
+  color: #172333;
+  font-size: clamp(2rem, 4vw, 2.4rem);
+  font-weight: 500;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.guest-application-form {
+  display: grid;
+  gap: .75rem;
+  margin: 0 auto;
+  max-width: 460px;
+}
+
+.guest-application-intro,
+.guest-application-field,
+.guest-application-consent,
+.guest-application-result {
+  background: #fff;
+  border: 1px solid #dedede;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+
+.guest-application-intro {
+  border-top: 6px solid #19a8e0;
+  padding: 1.25rem 1.35rem 1rem;
+}
+
+.guest-application-intro h2 {
+  color: #333;
+  font-size: 1.35rem;
+  font-weight: 500;
+  margin: 0 0 .45rem;
+}
+
+.guest-application-intro p {
+  color: #40464a;
+  font-size: .88rem;
+  line-height: 1.6;
+  margin: 0 0 .8rem;
+}
+
+.guest-application-note {
+  align-items: center;
+  border-top: 1px solid #e6e6e6;
+  color: #5c6267;
+  display: flex;
+  font-size: .78rem;
+  gap: .5rem;
+  margin: .9rem -1.35rem 0;
+  padding: .65rem 1.35rem 0;
+}
+
+.guest-application-note > span:first-child {
+  align-items: center;
+  background: #e7f6fb;
+  border-radius: 50%;
+  color: #138bb6;
+  display: inline-flex;
+  font-size: .7rem;
+  height: 1.2rem;
+  justify-content: center;
+  width: 1.2rem;
+}
+
+.guest-application-field {
+  padding: 1.1rem 1.35rem 1.2rem;
+}
+
+.guest-application-field label {
+  color: #353a3d;
+  display: block;
+  font-size: .9rem;
+  font-weight: 500;
+  margin-bottom: .85rem;
+}
+
+.guest-application-field label span,
+.guest-application-consent strong {
+  color: #d64545;
+}
+
+.guest-application-field input,
+.guest-application-field select {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #c8cdd0;
+  border-radius: 0;
+  color: #202728;
+  font: inherit;
+  font-size: .9rem;
+  max-width: 100%;
+  outline: none;
+  padding: .45rem 0;
+  width: 100%;
+}
+
+.guest-application-field input:focus,
+.guest-application-field select:focus {
+  border-bottom: 2px solid #159fcf;
+}
+
+.guest-application-field select {
+  border: 1px solid #c8cdd0;
+  border-radius: 4px;
+  cursor: pointer;
+  max-width: 360px;
+  padding: .6rem .7rem;
+}
+
+.guest-application-field select:focus {
+  border: 1px solid #159fcf;
+  box-shadow: 0 0 0 2px rgba(21, 159, 207, .12);
+}
+
+.guest-application-field select:disabled {
+  background: #f5f6f7;
+  cursor: not-allowed;
+}
+
+.guest-application-field small {
+  color: #687176;
+  display: block;
+  font-size: .78rem;
+  margin-top: .5rem;
+}
+
+.guest-application-consent {
+  padding: 1.15rem 1.35rem;
+}
+
+.guest-application-consent label {
+  align-items: flex-start;
+  color: #40464a;
+  display: flex;
+  font-size: .84rem;
+  gap: .7rem;
+  line-height: 1.55;
+}
+
+.guest-application-consent input {
+  flex: 0 0 auto;
+  height: 1rem;
+  margin-top: .2rem;
+  width: 1rem;
+}
+
+.guest-application-consent a {
+  color: #087cad;
+  text-decoration: underline;
+}
+
+.guest-application-actions {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-top: .25rem;
+}
+
+.guest-application-actions button,
+.guest-application-result button {
+  background: #159ed0;
+  border: 0;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  padding: .65rem 1.1rem;
+}
+
+.guest-application-actions button[type="reset"] {
+  background: transparent;
+  color: #087cad;
+  font-size: .82rem;
+  font-weight: 500;
+}
+
+.guest-application-actions button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.guest-application-message,
+.guest-application-error {
+  background: #fff;
+  border-radius: 5px;
+  margin: .4rem 0;
+  padding: .9rem 1rem;
+}
+
+.guest-application-message {
+  color: #505a60;
+}
+
+.guest-application-error {
+  color: #ad2f2f;
+}
+
+.guest-application-result {
+  margin: 0 auto;
+  max-width: 460px;
+  padding: 1.5rem;
+}
+
+.guest-application-result h2 {
+  color: #172333;
+  font-size: 1.35rem;
+  margin: 0 0 .5rem;
+}
+
+.guest-application-result p {
+  color: #505a60;
+  margin: 0 0 1rem;
+}
+
+.guest-application-result--warning {
+  border-left: 4px solid #d9901d;
+}
+
+@media (max-width: 600px) {
+  .guest-application {
+    padding: 1.25rem 0 3rem;
+  }
+
+  .guest-application-intro,
+  .guest-application-field,
+  .guest-application-consent {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .guest-application-note {
+    margin-left: -1rem;
+    margin-right: -1rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
