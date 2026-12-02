@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react'
 import { fetchTFADeals, createTFADeal } from '../api/tfa'
+import { fetchMembers } from '../api/members'
 import { formatACFDate } from '../utils/date'
 import '../css/TfaTab.css'
-
-import { WP_API as API_BASE } from '../api/config'
 
 const parseAmount = value => {
   const digits = String(value ?? '').replace(/\D/g, '')
@@ -33,25 +32,14 @@ function TfaTab({ user }) {
       .then(data => setTfaDeals(Array.isArray(data) ? data : []))
       .catch(err => setError(err.message))
 
-    fetch(`${API_BASE}/users?per_page=100&_fields=id,name`, {
-      headers: { Authorization: authHeader }
-    })
-      .then(res =>
-        res.ok ? res.json() : Promise.reject(new Error(`Kunde inte hämta medlemslistan (${res.status})`))
-      )
-      .then(data => setMembers(Array.isArray(data) ? data : []))
-      .catch(err => console.warn('Members fetch failed:', err.message))
+    fetchMembers()
+      .then(data => setMembers(data))
+      .catch(err => setError(err.message))
   }, [])
 
   const memberName = id => {
     const m = members.find(mem => mem.id === Number(id))
     return m?.name || `Medlem #${id}`
-  }
-
-  const memberNameFromDeal = (deal, id) => {
-    const users = deal._embedded?.['acf:user'] || []
-    const match = users.find(u => u.id === Number(id))
-    return match?.name || memberName(id)
   }
 
   const handleCreateDeal = async e => {
@@ -251,8 +239,8 @@ function TfaTab({ user }) {
             return (
               <li key={deal.id} className="deal-card">
                 <p className="deal-parties">
-                  <strong>{memberNameFromDeal(deal, deal.acf?.from_member)}</strong> tackar{' '}
-                  <strong>{memberNameFromDeal(deal, deal.acf?.to_member)}</strong>
+                  <strong>{memberName(deal.acf?.from_member)}</strong> tackar{' '}
+                  <strong>{memberName(deal.acf?.to_member)}</strong>
                   {isMine && <span className="deal-badge">Du fick tack</span>}
                 </p>
                 <p className="deal-amount">

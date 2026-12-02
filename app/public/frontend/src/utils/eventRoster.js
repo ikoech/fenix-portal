@@ -18,6 +18,32 @@ export function selectNextEvent(events, now = new Date()) {
     .sort((a, b) => a.date - b.date)[0]?.event || null
 }
 
+export function groupEventsByDate(events, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const dated = []
+  const undated = []
+
+  events.forEach(event => {
+    const date = parseEventDate(event.acf?.event_date)
+    if (date) dated.push({ event, date })
+    else undated.push(event)
+  })
+
+  return {
+    upcoming: [
+      ...dated
+        .filter(item => item.date >= today)
+        .sort((a, b) => a.date - b.date)
+        .map(item => item.event),
+      ...undated
+    ],
+    past: dated
+      .filter(item => item.date < today)
+      .sort((a, b) => b.date - a.date)
+      .map(item => item.event)
+  }
+}
+
 const escapeHtml = value => String(value ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')

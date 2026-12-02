@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { fetchEvents, fetchEventSignupSummary, createEventSignup, deleteEventSignup, addEventGuest, removeEventGuest } from '../api/events'
 import { WP_API } from '../api/config'
 import { formatACFDate } from '../utils/date'
+import { groupEventsByDate } from '../utils/eventRoster'
 import '../css/EventsTab.css'
 
 function EventsTab({ user, onRequireLogin }) {
@@ -44,6 +45,7 @@ function EventsTab({ user, onRequireLogin }) {
       event.acf?.event_time
     ].some(value => normalize(value).includes(query))
   })
+  const { upcoming, past } = groupEventsByDate(filteredEvents)
 
   useEffect(() => {
     let isCurrent = true
@@ -52,13 +54,8 @@ function EventsTab({ user, onRequireLogin }) {
       setError(null)
       try {
         const data = await fetchEvents()
-        const sorted = [...data].sort((a, b) => {
-          const da = a.acf?.event_date || ''
-          const db = b.acf?.event_date || ''
-          return db.localeCompare(da) // YYYYMMDD strings sort correctly
-        })
         if (!isCurrent) return
-        setEvents(sorted)
+        setEvents(data)
 
         if (!user) {
           setSignups({})
@@ -204,11 +201,8 @@ function EventsTab({ user, onRequireLogin }) {
       setNewImageUrl('')
       setNewDescription('')
       setShowForm(false)
-      // Reload events (sorted)
       const updated = await fetchEvents()
-      setEvents([...updated].sort((a, b) =>
-        (b.acf?.event_date || '').localeCompare(a.acf?.event_date || '')
-      ))
+      setEvents(updated)
     } catch (err) {
       setFormMessage('Kunde inte skapa eventet: ' + err.message)
     }
@@ -230,10 +224,112 @@ function EventsTab({ user, onRequireLogin }) {
     return { day: parseInt(d), month: months[parseInt(m) - 1], year: y }
   }
 
+  function renderEvent(event, isPast) {
+    const dateParts = getDateParts(event.acf?.event_date)
+    const isSignedUp = signups[event.id]
+    const currentCount = signupCounts[event.id] || 0
+    const eventBreakdown = breakdown[event.id] || { members: 0, guests: 0 }
+    const myGuests = (attendees[event.id] || []).filter(person => person.type === 'guest' && person.signup_id === isSignedUp)
+    const maxNum = parseInt(event.acf?.max_attendees, 10)
+    const isFull = !isNaN(maxNum) && maxNum > 0 && currentCount >= maxNum
+    const location = event.acf?.location || 'Ej bestämt'
+    const maxAttendees = event.acf?.max_attendees || 'Ej angivet'
+    const eventTime = event.acf?.event_time || ''
+    const imageUrl = event.acf?.image_url || null
+    const showGuests = !isPast && user && isSignedUp
+
+    return (
+      <article key={event.id} className={`event-card${showGuests ? ' event-card--with-guests' : ''}`}>
+        <div className="event-main">
+          <div className="event-date-badge">
+            <span className="event-day">{dateParts.day}</span>
+            <span className="event-month">{dateParts.month}</span>
+          </div>
+
+          <div className="event-image-wrap">
+            {imageUrl ? (
+              <img src={imageUrl} alt={event.title.rendered} className="event-image" />
+            ) : (
+              <div className="event-image-placeholder">
+                <span>FENIX</span>
+              </div>
+            )}
+          </div>
+
+          <div className="event-details">
+            <h3 className="event-title">{event.title.rendered}</h3>
+            {event.acf?.description && (
+              <p className="event-description">{event.acf.description}</p>
+            )}
+            {eventTime && <p className="event-time">🕐 {eventTime}</p>}
+            <p className="event-location">📍 {location}</p>
+            <p className="event-meta">
+              Max antal deltagare: {maxAttendees}{user ? ` · ${currentCount} deltagare · ${eventBreakdown.members} medlemmar, ${eventBreakdown.guests} gäster` : ''}
+            </p>
+            <p className="event-full-date">{formatACFDate(event.acf?.event_date)}</p>
+
+            {isPast ? (
+              <span className="event-past-badge">Avslutat</span>
+            ) : user && isSignedUp ? (
+              <div className="signed-up-row">
+                <span className="signed-up-badge">✓ Anmäld</span>
+                <button
+                  className="btn-cancel-link"
+                  disabled={busy === event.id}
+                  onClick={() => handleCancelSignup(event.id)}
+                >
+                  {busy === event.id ? 'Avbokar…' : 'Avboka'}
+                </button>
+              </div>
+            ) : isFull ? (
+              <span className="event-full-badge">Fullbokat</span>
+            ) : !user ? (
+              <button
+                className="btn-signup"
+                onClick={onRequireLogin}
+              >
+                Logga in för att anmäla dig →
+              </button>
+            ) : (
+              <button
+                className="btn-signup"
+                disabled={busy === event.id}
+                onClick={() => handleSignup(event.id)}
+              >
+                {busy === event.id ? 'Anmäler…' : 'Anmäl dig →'}
+              </button>
+            )}
+          </div>
+        </div>
+        {showGuests && (
+          <div className="event-guests">
+            <strong>Mina gäster</strong>
+            {myGuests.length > 0 && <ul>
+              {myGuests.map(guest => <li key={guest.id}>
+                <span>{guest.name}{guest.status === 'rejected' ? ' · Avvisad' : ''}{guest.company && ` · ${guest.company}`}{guest.email && ` · ${guest.email}`}</span>
+                <button type="button" className="btn-cancel-link" disabled={busy !== null} onClick={() => handleGuest(event.id, guest.id)}>Ta bort</button>
+              </li>)}
+            </ul>}
+            <form onSubmit={e => { e.preventDefault(); handleGuest(event.id) }}>
+              <label htmlFor={`guest-${event.id}`}>Gästnamn</label>
+              <input id={`guest-${event.id}`} required value={guestNames[event.id] || ''} maxLength={200} onChange={e => setGuestNames(prev => ({ ...prev, [event.id]: e.target.value }))} />
+              <label htmlFor={`guest-email-${event.id}`}>Gästens e-post</label>
+              <input id={`guest-email-${event.id}`} type="email" required maxLength={254} value={guestEmails[event.id] || ''} onChange={e => setGuestEmails(prev => ({ ...prev, [event.id]: e.target.value }))} />
+              <label htmlFor={`guest-company-${event.id}`}>Företag (valfritt)</label>
+              <input id={`guest-company-${event.id}`} maxLength={200} value={guestCompanies[event.id] || ''} onChange={e => setGuestCompanies(prev => ({ ...prev, [event.id]: e.target.value }))} />
+              <button className="btn-signup" disabled={busy !== null} type="submit">Lägg till gäst</button>
+            </form>
+            <small>Gästen läggs direkt till och räknas som en deltagare.</small>
+          </div>
+        )}
+      </article>
+    )
+  }
+
   return (
     <section className="events-section">
       <div className="events-header">
-        <h2>Kommande evenemang</h2>
+        <h2>Evenemang</h2>
         {isAdmin && (
           <button onClick={() => setShowForm(!showForm)} className="btn-create-event">
             {showForm ? 'Avbryt' : '+ Skapa evenemang'}
@@ -305,105 +401,23 @@ function EventsTab({ user, onRequireLogin }) {
       ) : filteredEvents.length === 0 ? (
         <p className="events-empty">Inga evenemang matchar din sökning.</p>
       ) : (
-        <div className="events-grid">
-          {filteredEvents.map(event => {
-            const dateParts = getDateParts(event.acf?.event_date)
-            const isSignedUp = signups[event.id]
-            const currentCount = signupCounts[event.id] || 0
-            const eventBreakdown = breakdown[event.id] || { members: 0, guests: 0 }
-            const myGuests = (attendees[event.id] || []).filter(person => person.type === 'guest' && person.signup_id === isSignedUp)
-            const maxNum = parseInt(event.acf?.max_attendees, 10)
-            const isFull = !isNaN(maxNum) && maxNum > 0 && currentCount >= maxNum
-            const location = event.acf?.location || 'Ej bestämt'
-            const maxAttendees = event.acf?.max_attendees || 'Ej angivet'
-            const eventTime = event.acf?.event_time || ''
-            const imageUrl = event.acf?.image_url || null
-
-            return (
-              <article key={event.id} className={`event-card${user && isSignedUp ? ' event-card--with-guests' : ''}`}>
-                <div className="event-main">
-                  <div className="event-date-badge">
-                    <span className="event-day">{dateParts.day}</span>
-                    <span className="event-month">{dateParts.month}</span>
-                  </div>
-
-                  <div className="event-image-wrap">
-                    {imageUrl ? (
-                      <img src={imageUrl} alt={event.title.rendered} className="event-image" />
-                    ) : (
-                      <div className="event-image-placeholder">
-                        <span>FENIX</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="event-details">
-                    <h3 className="event-title">{event.title.rendered}</h3>
-                    {event.acf?.description && (
-                      <p className="event-description">{event.acf.description}</p>
-                    )}
-                    {eventTime && <p className="event-time">🕐 {eventTime}</p>}
-                    <p className="event-location">📍 {location}</p>
-                    <p className="event-meta">
-                      Max antal deltagare: {maxAttendees}{user ? ` · ${currentCount} deltagare · ${eventBreakdown.members} medlemmar, ${eventBreakdown.guests} gäster` : ''}
-                    </p>
-                    <p className="event-full-date">{formatACFDate(event.acf?.event_date)}</p>
-
-                    {user && isSignedUp ? (
-                      <div className="signed-up-row">
-                        <span className="signed-up-badge">✓ Anmäld</span>
-                        <button
-                          className="btn-cancel-link"
-                          disabled={busy === event.id}
-                          onClick={() => handleCancelSignup(event.id)}
-                        >
-                          {busy === event.id ? 'Avbokar…' : 'Avboka'}
-                        </button>
-                      </div>
-                    ) : isFull ? (
-                      <span className="event-full-badge">Fullbokat</span>
-                    ) : !user ? (
-                      <button
-                        className="btn-signup"
-                        onClick={onRequireLogin}
-                      >
-                        Logga in för att anmäla dig →
-                      </button>
-                    ) : (
-                      <button
-                        className="btn-signup"
-                        disabled={busy === event.id}
-                        onClick={() => handleSignup(event.id)}
-                      >
-                        {busy === event.id ? 'Anmäler…' : 'Anmäl dig →'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {user && isSignedUp && (
-                  <div className="event-guests">
-                    <strong>Mina gäster</strong>
-                    {myGuests.length > 0 && <ul>
-                      {myGuests.map(guest => <li key={guest.id}>
-                        <span>{guest.name}{guest.status === 'rejected' ? ' · Avvisad' : ''}{guest.company && ` · ${guest.company}`}{guest.email && ` · ${guest.email}`}</span>
-                        <button type="button" className="btn-cancel-link" disabled={busy !== null} onClick={() => handleGuest(event.id, guest.id)}>Ta bort</button>
-                      </li>)}
-                    </ul>}
-                    <form onSubmit={e => { e.preventDefault(); handleGuest(event.id) }}>
-                      <label htmlFor={`guest-${event.id}`}>Gästnamn</label>
-                      <input id={`guest-${event.id}`} required value={guestNames[event.id] || ''} maxLength={200} onChange={e => setGuestNames(prev => ({ ...prev, [event.id]: e.target.value }))} />
-                      <label htmlFor={`guest-email-${event.id}`}>Gästens e-post</label>
-                      <input id={`guest-email-${event.id}`} type="email" required maxLength={254} value={guestEmails[event.id] || ''} onChange={e => setGuestEmails(prev => ({ ...prev, [event.id]: e.target.value }))} />
-                      <label htmlFor={`guest-company-${event.id}`}>Företag (valfritt)</label>
-                      <input id={`guest-company-${event.id}`} maxLength={200} value={guestCompanies[event.id] || ''} onChange={e => setGuestCompanies(prev => ({ ...prev, [event.id]: e.target.value }))} />
-                      <button className="btn-signup" disabled={busy !== null} type="submit">Lägg till gäst</button>
-                    </form>
-                    <small>Gästen läggs direkt till och räknas som en deltagare.</small>
-                  </div>
-                )}
-              </article>
-            )
-          })}
+        <div className="events-groups">
+          <section className="events-group" aria-labelledby="upcoming-events-heading">
+            <h3 id="upcoming-events-heading" className="events-group-heading">Kommande evenemang</h3>
+            {upcoming.length > 0 ? (
+              <div className="events-grid">{upcoming.map(event => renderEvent(event, false))}</div>
+            ) : (
+              <p className="events-empty">Inga kommande evenemang.</p>
+            )}
+          </section>
+          <section className="events-group" aria-labelledby="past-events-heading">
+            <h3 id="past-events-heading" className="events-group-heading">Tidigare evenemang</h3>
+            {past.length > 0 ? (
+              <div className="events-grid">{past.map(event => renderEvent(event, true))}</div>
+            ) : (
+              <p className="events-empty">Inga tidigare evenemang.</p>
+            )}
+          </section>
         </div>
       )}
     </section>
