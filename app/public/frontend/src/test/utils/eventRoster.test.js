@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { selectNextEvent, parseEventDate, buildRosterCSV, buildRosterPrintHtml } from './eventRoster.js'
+import { selectNextEvent, parseEventDate, buildRosterCSV, buildRosterPrintHtml } from '../../utils/eventRoster.js'
 
 const event = (id, date) => ({ id, acf: { event_date: date } })
 

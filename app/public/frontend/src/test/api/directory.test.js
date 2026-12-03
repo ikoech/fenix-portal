@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchMemberDirectory, groupDirectoryRows, buildDirectoryCSV, buildMemberCatalogCSV, downloadCSV, filterMembers } from './directory.js'
+import { fetchMemberDirectory, groupDirectoryRows, buildDirectoryCSV, buildMemberCatalogCSV, downloadCSV, filterMembers } from '../../api/directory.js'
 
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })

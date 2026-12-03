@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchEventSignupSummary, reportEventAbsence, deleteEventAbsence, addEventGuest } from './events.js'
+import { fetchEventSignupSummary, reportEventAbsence, deleteEventAbsence, addEventGuest } from '../../api/events.js'
 
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })

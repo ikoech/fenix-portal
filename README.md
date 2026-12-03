@@ -1,44 +1,118 @@
-# Fenix Member Portal
+# Fenix medlemsportal
 
-A web application serving as the member portal for the Affärsnätverket Fenix
-business network. Built as a headless architecture.
+Det här projektet är en lokal WordPress-webbplats med en React-frontend.
+WordPress lagrar innehåll och tillhandahåller REST API:et; frontend byggs med
+Vite och finns i `app/public/frontend`.
 
-## Architecture
+Den här guiden hjälper dig att starta projektet, installera nödvändiga
+WordPress-tillägg och skapa testdata utan uppgifter om riktiga personer.
 
-WordPress functions as the data layer and REST API backend. A custom React
-frontend consumes the API. This separation means the portal UI and all
-business logic are written from scratch — no member-portal plugins are used.
+## Krav
 
-### Data model (Custom Post Types + ACF)
+- [Local](https://localwp.com/) för lokal WordPress, PHP och MySQL.
+- Node.js **20.19 eller senare** (eller **22.12 eller senare**) och npm.
+- WordPress-tilläggen i tabellen nedan.
 
-| Feature        | Endpoint                    | Fields |
-|----------------|-----------------------------|--------|
-| Member profiles| /wp-json/wp/v2/users        | company, phone, bio, interests, avatar_url |
-| Events         | /wp-json/wp/v2/event        | event_date, location, max_attendees |
-| Seeking posts  | /wp-json/wp/v2/seeking      | description, category, active |
-| TFA deals      | /wp-json/wp/v2/tfa          | from_member, to_member, deal_amount |
+### WordPress-tillägg
 
-## Technology choices
+| Tillägg | Krävs? | Varför |
+|---|---|---|
+| Advanced Custom Fields (ACF) | Ja | Fält för bland annat evenemang och medlemsprofiler. |
+| Custom Post Type UI (CPT UI) | Ja | Registrerar projektets innehållstyper, exempelvis evenemang. |
+| JWT Authentication for WP REST API | Ja | Frontendens inloggning och autentiserade API-anrop använder JWT. Tillägget ingår inte i repot. |
+| FluentSMTP | Nej, bara vid e-posttest | Använd en lokal e-postfångare, till exempel Mailpit, i stället för att skicka riktiga mejl. |
 
-- **LocalWP** — local development environment (nginx, PHP, MySQL)
-- **WordPress + ACF + CPT UI** — content modelling and REST API generation
-- **React (Vite)** — frontend SPA *(in progress)*
+ACF och CPT UI finns redan under `app/public/wp-content/plugins/`. Aktivera dem
+i WordPress-admin. JWT-tillägget måste installeras separat och konfigureras
+enligt dess dokumentation. Lägg aldrig hemliga nycklar eller lösenord i Git.
 
-### Membership application email
+Filerna under `app/public/wp-content/mu-plugins/` är projektets egna
+must-use-tillägg. WordPress laddar dem automatiskt; de ska inte aktiveras från
+tilläggssidan.
 
-New membership applications are sent to `FENIX_APPLICATION_ADMIN_EMAIL`, which
-defaults to `info@natverketfenix.se`. Configure and test email delivery in the
-FluentSMTP plugin settings; the application plugin does not override its SMTP
-configuration.
+Tillägg och fältgrupper behöver också vara konfigurerade i WordPress. Om du
+startar med en tom WordPress-databas behöver du registrera projektets
+innehållstyper och ACF-fältgrupper, eller använda en av teamet godkänd och
+sanerad lokal databas. Importera inte en databasdump om du inte vet att den är
+fri från personuppgifter.
 
-## Installation
+## Starta projektet
 
-1. Install [LocalWP](https://localwp.com)
-2. Create a site using the provided database export
-3. Import SQL via Adminer (available in Local)
-4. Activate plugins: Advanced Custom Fields, Custom Post Type UI
-5. Run `npm install && npm run dev` in the `frontend/` directory
+1. Installera och öppna Local. Starta den lokala WordPress-sajten
+   `fenix-portal`. Kontrollera att adressen är `http://fenix-portal.local`.
+2. Kontrollera att WordPress-tilläggen ovan är installerade, aktiverade och
+   konfigurerade. JWT-inloggning fungerar inte innan JWT-tillägget är klart.
+3. Öppna en terminal i projektet och kör:
 
-## Documentation
+   ```powershell
+   cd "app\public\frontend"
+   npm ci
+   npm run dev
+   ```
 
-See [AI_LOG.md](AI_LOG.md) for a record of AI-assisted development.
+4. Öppna adressen som Vite skriver ut i terminalen, normalt
+   `http://localhost:5173/`.
+
+Vite skickar WordPress API-anrop vidare till `http://fenix-portal.local`.
+Om din lokala WordPress-adress är en annan, skapa
+`app/public/frontend/.env.local` med:
+
+```text
+WORDPRESS_PROXY_TARGET=http://din-lokala-wordpress-adress
+```
+
+Starta sedan om Vite. Medlemsansökan finns på `/bli-medlem` och
+gästanmälan på `/gastanmalan`.
+
+## Skapa testdata utan riktiga personer
+
+Använd alltid en lokal utvecklingsdatabas och helt påhittade uppgifter. Använd
+aldrig riktiga medlemmars namn, telefonnummer, e-postadresser, bilder eller
+andra personuppgifter. E-postdomänen `.test` är avsedd för tester och tar inte
+emot vanlig e-post.
+
+1. I WordPress-admin, skapa en testanvändare, till exempel:
+   - Användarnamn: `testmedlem01`
+   - Namn: `Testmedlem Ett`
+   - E-post: `testmedlem01@example.test`
+   - Roll: `Subscriber` (prenumerant/medlem)
+   - Lösenord: ett lokalt testlösenord
+
+   Skapa vid behov en separat testadministratör. Avmarkera eventuell inställning
+   för att skicka användaruppgifter via e-post.
+2. Skapa ett framtida evenemang i WordPress-admin eller via portalens
+   evenemangsformulär. Använd exempelvis titeln `TEST - Fenixmöte`, ett datum
+   framåt i tiden, platsen `Testlokal` och ett lågt maxantal deltagare.
+3. Logga in i portalen med testmedlemmen. Anmäl testmedlemmen till mötet och
+   prova att avboka. Lägg vid behov till en testgäst, till exempel `Testgäst
+   Ett` med adressen `testgast01@example.test`.
+4. För att prova den publika gästanmälan på `/gastanmalan` behöver mötet ha en
+   anmäld medlem som värd. Välj testmötet och testvärden i formuläret.
+5. För att prova medlemsansökan på `/bli-medlem`, fyll i formuläret med
+   påhittade uppgifter och en adress under `example.test`.
+6. Ta bort testanvändarna och testinnehållet när du är klar, eller återställ
+   den lokala databasen.
+
+**E-post:** Anmälningar och administratörsåtgärder kan utlösa e-post. Innan du
+provar sådana flöden ska du kontrollera att WordPress inte skickar via en riktig
+SMTP-server. Använd en lokal e-postfångare som Mailpit om den finns tillgänglig,
+eller stäng av utgående e-post. Att använda en `.test`-adress ersätter inte
+denna kontroll.
+
+## Tester och bygg
+
+Kör kommandona från `app/public/frontend`:
+
+```powershell
+npm run test:components
+npm run test:unit
+npm run lint
+npm run build
+```
+
+Komponenttesterna täcker bland annat registrering och avbokning. API- och
+verktygstesterna körs separat med Node.js inbyggda testlöpare.
+
+Se [frontendens README](app/public/frontend/README.md) för information om
+projektfunktioner och driftsättning. [AI_LOG.md](AI_LOG.md) innehåller
+anteckningar om AI-assisterat utvecklingsarbete.

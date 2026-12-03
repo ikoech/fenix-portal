@@ -3,6 +3,11 @@ import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  esbuild: mode === 'test' ? { jsx: 'automatic' } : undefined,
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
+  },
   server: {
     proxy: {
       '/wp-json': {

@@ -68,7 +68,9 @@ current password and confirming a new password of at least 8 characters. A
 successful change invalidates existing portal JWTs and requires signing in
 again with the new password.
 
-Run frontend tests with `node --test src/utils/eventRoster.test.js src/api/events.test.js src/api/directory.test.js src/api/admin.test.js src/api/members.test.js src/api/applications.test.js`.
+Run component tests for registrations and cancellations with
+`npm run test:components`. Run frontend API and utility tests with
+`npm run test:unit`.
 The isolated PHP signup tests can be run from the repository root with
 `php tests/event-signups.php`; they do not modify the WordPress database.
 Run `php tests/member-profiles.php` for isolated profile-update tests.

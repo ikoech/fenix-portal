@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getGuestStatus } from './guestStatus.js'
+import { getGuestStatus } from '../../utils/guestStatus.js'
 
 test('guest status maps to one clear label', () => {
   assert.equal(getGuestStatus({ status: 'active' }).label, 'Anmäld')
