@@ -14,6 +14,7 @@ app/public/frontend/node_modules/
 app/public/frontend/dist/
 
 # WordPress runtime and user-generated content
+app/fenix-private-documents/
 app/public/wp-content/uploads/
 app/public/wp-content/cache/
 app/public/wp-content/upgrade/

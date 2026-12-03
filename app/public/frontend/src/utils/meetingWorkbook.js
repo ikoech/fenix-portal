@@ -6,7 +6,50 @@ const headerStyle = {
   alignment: { vertical: 'middle', wrapText: true },
 }
 
-export async function buildMeetingWorkbook({ title, eventDate, members, attendees, absences = [] }) {
+function addWorkbookSection(sheet, title, headers, rows, startColumn, endColumn) {
+  const titleRow = sheet.addRow([])
+  sheet.mergeCells(titleRow.number, startColumn, titleRow.number, endColumn)
+  const titleCell = sheet.getCell(titleRow.number, startColumn)
+  titleCell.value = `${title}:`
+  titleCell.font = { name: 'Calibri', size: 12, bold: true }
+  titleCell.alignment = { vertical: 'middle' }
+  titleRow.height = 22
+
+  const headerRow = sheet.addRow([])
+  headers.forEach((header, index) => {
+    const cell = headerRow.getCell(startColumn + index)
+    cell.value = header
+    cell.font = { name: 'Calibri', size: 11, bold: true }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC6D9F1' } }
+    cell.alignment = { vertical: 'middle', wrapText: true }
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FF808080' } },
+      left: { style: 'thin', color: { argb: 'FF808080' } },
+      bottom: { style: 'thin', color: { argb: 'FF808080' } },
+      right: { style: 'thin', color: { argb: 'FF808080' } },
+    }
+  })
+
+  rows.forEach((values, index) => {
+    const row = sheet.addRow([])
+    values.forEach((value, cellIndex) => {
+      const cell = row.getCell(startColumn + cellIndex)
+      cell.value = String(value ?? '')
+      cell.alignment = { vertical: 'top', wrapText: true }
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FF808080' } },
+        left: { style: 'thin', color: { argb: 'FF808080' } },
+        bottom: { style: 'thin', color: { argb: 'FF808080' } },
+        right: { style: 'thin', color: { argb: 'FF808080' } },
+      }
+      if (index % 2 === 0) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }
+      }
+    })
+  })
+}
+
+export async function buildMeetingWorkbook({ title, eventDate, members, attendees, absences = [], applicants = [] }) {
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'Affärsnätverket Fenix'
   workbook.created = new Date()
@@ -81,6 +124,39 @@ export async function buildMeetingWorkbook({ title, eventDate, members, attendee
       }
     })
   })
+
+  sheet.addRow([])
+  addWorkbookSection(
+    sheet,
+    'Ansökande medlemmar',
+    ['Namn', 'Företag', 'Expertområde', 'Sök'],
+    applicants.map(applicant => [
+      applicant.name,
+      applicant.company,
+      applicant.expertise,
+      applicant.specific_search,
+    ]),
+    2,
+    5
+  )
+
+  sheet.addRow([])
+  addWorkbookSection(
+    sheet,
+    'Gäster',
+    ['Namn', 'Företag', 'Expertområde', 'Inbjuden av', 'Mejladress'],
+    attendees
+      .filter(person => person.type === 'guest' && person.status === 'active')
+      .map(guest => [
+        guest.name,
+        guest.company,
+        guest.industry,
+        guest.inviter_name,
+        guest.email,
+      ]),
+    2,
+    6
+  )
 
   return workbook.xlsx.writeBuffer()
 }

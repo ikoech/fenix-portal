@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { fetchEvents, fetchEventSignupSummary } from '../api/events'
 import { fetchMemberDirectory } from '../api/directory'
 import { fetchMembers } from '../api/members'
+import { listMeetingApplicants } from '../api/applications'
 import { WP_API as API } from '../api/config'
 import { parseEventDate as parseAcfDate, selectNextEvent, buildRosterPrintHtml, downloadRosterCSV } from '../utils/eventRoster'
 import { getGuestStatus } from '../utils/guestStatus'
@@ -173,9 +174,10 @@ export default function StartPage({ user }) {
     setDownloadingWorkbook(true)
     setErr(null)
     try {
-      const [directory, summary] = await Promise.all([
+      const [directory, summary, applicants] = await Promise.all([
         fetchMemberDirectory(auth),
         fetchEventSignupSummary(auth),
+        listMeetingApplicants(auth),
       ])
       const { downloadMeetingWorkbook } = await import('../utils/meetingWorkbook')
       await downloadMeetingWorkbook({
@@ -184,6 +186,7 @@ export default function StartPage({ user }) {
         members: directory.filter(row => row.type === 'member'),
         attendees: summary.attendees[currentEvent.id] || [],
         absences: summary.absences[currentEvent.id] || [],
+        applicants,
       })
     } catch (error) {
       setErr(`Möteslistan kunde inte laddas ner: ${error.message}`)

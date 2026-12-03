@@ -335,6 +335,7 @@ function fenix_get_event_signup_summary() {
 					'name'         => $guest['name'],
 					'email'        => isset( $guest['email'] ) && is_string( $guest['email'] ) ? $guest['email'] : '',
 					'company'      => isset( $guest['company'] ) && is_string( $guest['company'] ) ? $guest['company'] : '',
+					'industry'     => isset( $guest['industry'] ) && is_string( $guest['industry'] ) ? $guest['industry'] : '',
 					'status'       => $guest['status'],
 					'type'         => 'guest',
 					'inviter_id'   => $member_id,
@@ -1240,7 +1241,7 @@ function fenix_register_public_guest( WP_REST_Request $request ) {
 		$event['location'] ? $event['location'] : 'Ej angiven'
 	);
 	$guest_message = sprintf(
-		"Hej %s,\n\nDin anmälan som gäst till Affärsnätverket Fenix är registrerad.\n\n%s\n\nVärd: %s\nVi ser fram emot att träffa dig!",
+		"Hej %s,\n\nDin gästanmälan till Affärsnätverket Fenix är registrerad. Det här mejlet bekräftar att vi har tagit emot din anmälan.\n\n%s\n\nVärd: %s\nVi ser fram emot att träffa dig!",
 		$guest['name'],
 		$meeting,
 		$host['name']

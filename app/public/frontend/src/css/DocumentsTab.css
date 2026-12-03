@@ -10,6 +10,26 @@
   margin-bottom: 20px;
 }
 
+.tab-header h2 {
+  margin-bottom: 4px;
+}
+
+.tab-header p {
+  margin: 0;
+  color: #66757a;
+}
+
+.tab-header > button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 4px;
+  padding: 10px 16px;
+  background: #F5A623;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .upload-form {
   background: white;
   padding: 20px;
@@ -95,4 +115,58 @@
 
 .document-list a:hover {
   text-decoration: underline;
+}
+
+.document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.document-actions button {
+  border: 0;
+  border-radius: 4px;
+  padding: 7px 10px;
+  background: #4A7C89;
+  color: #fff;
+  cursor: pointer;
+}
+
+.document-actions .document-delete {
+  background: #c0392b;
+}
+
+.document-unavailable {
+  color: #7a8186;
+  font-size: 13px;
+}
+
+.document-actions button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.document-success {
+  padding: 12px 16px;
+  border: 1px solid #bde3d0;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #176b3a;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .tab-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .document-list {
+    overflow-x: auto;
+  }
+
+  .document-list table {
+    min-width: 650px;
+  }
 }

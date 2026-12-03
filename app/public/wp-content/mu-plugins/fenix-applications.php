@@ -33,6 +33,13 @@ add_action( 'rest_api_init', static function () {
 			'permission_callback' => 'fenix_applications_admin',
 		),
 	) );
+	register_rest_route( 'fenix/v1', '/applications/meeting-list', array(
+		'methods'             => WP_REST_Server::READABLE,
+		'callback'            => 'fenix_list_meeting_applicants',
+		'permission_callback' => static function () {
+			return is_user_logged_in() && current_user_can( 'read' );
+		},
+	) );
 	foreach ( array( 'approve', 'reject', 'notify' ) as $action ) {
 		register_rest_route( 'fenix/v1', '/applications/(?P<id>\d+)/' . $action, array(
 			'methods'             => WP_REST_Server::CREATABLE,
@@ -240,6 +247,39 @@ function fenix_list_applications() {
 		'meta_query' => array( array( 'key' => '_fenix_application_state', 'compare' => 'EXISTS' ) ),
 	) );
 	return rest_ensure_response( array_map( 'fenix_application_data', $ids ) );
+}
+
+function fenix_list_meeting_applicants() {
+	$keys = fenix_application_acf_keys();
+	if ( is_wp_error( $keys ) ) {
+		return $keys;
+	}
+	$ids = get_posts( array(
+		'post_type'      => 'fenix_application',
+		'post_status'    => 'draft',
+		'posts_per_page' => -1,
+		'fields'         => 'ids',
+		'orderby'        => 'date',
+		'order'          => 'ASC',
+		'meta_query'     => array(
+			'relation' => 'OR',
+			array( 'key' => '_fenix_application_state', 'value' => 'pending' ),
+			array( 'key' => '_fenix_application_state', 'value' => 'provisioning' ),
+		),
+	) );
+	$applicants = array();
+	foreach ( $ids as $id ) {
+		$fields        = fenix_application_data( $id )['fields'];
+		$applicants[] = array(
+			'name'           => trim( (string) $fields['fornamn'] . ' ' . (string) $fields['efternamn'] ),
+			'company'        => (string) $fields['foretagsnamn'],
+			'expertise'      => (string) $fields['bransch'],
+			'specific_search' => isset( $fields['specific_search'] ) && is_scalar( $fields['specific_search'] )
+				? (string) $fields['specific_search']
+				: '',
+		);
+	}
+	return rest_ensure_response( $applicants );
 }
 
 function fenix_application_set_meta( $id, $key, $value ) {

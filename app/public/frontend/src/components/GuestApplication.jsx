@@ -174,7 +174,7 @@ function GuestApplication() {
               <div className="guest-application-consent">
                 <label>
                   <input type="checkbox" name="consent" required />
-                  <span>Jag godkänner att Affärsnätverket Fenix behandlar mina personuppgifter för att hantera min gästanmälan enligt <a href="/portal?tab=integrity-policy" target="_blank" rel="noopener noreferrer">integritetspolicyn</a>. <strong>*</strong></span>
+                  <span>Jag godkänner att Affärsnätverket Fenix behandlar mina personuppgifter för att hantera min gästanmälan enligt GDPR. <strong>*</strong></span>
                 </label>
               </div>
             </>

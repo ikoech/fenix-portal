@@ -31,6 +31,18 @@ export async function listApplications(authHeader, signal) {
   return data
 }
 
+export async function listMeetingApplicants(authHeader) {
+  if (!authHeader) throw new Error('Din session har gått ut. Logga in igen.')
+  const data = await applicationRequest('/meeting-list', { cache: 'no-store' }, authHeader)
+  if (!Array.isArray(data) || data.some(item =>
+    !item || typeof item.name !== 'string' || typeof item.company !== 'string' ||
+    typeof item.expertise !== 'string' || typeof item.specific_search !== 'string'
+  )) {
+    throw new Error('Svaret innehöll inte en giltig lista över medlemsansökningar.')
+  }
+  return data
+}
+
 export async function reviewApplication(authHeader, id, action) {
   if (!authHeader) throw new Error('Din session har gått ut. Logga in igen.')
   const data = await applicationRequest(`/${encodeURIComponent(id)}/${action}`, { method: 'POST' }, authHeader)

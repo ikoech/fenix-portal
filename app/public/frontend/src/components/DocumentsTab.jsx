@@ -1,131 +1,212 @@
-import { useState, useEffect } from 'react';
-import { fetchDocuments, createDocument } from '../api/documents';
+import { useState, useEffect } from 'react'
+import { fetchDocuments, createDocument, deleteDocument, downloadDocument } from '../api/documents'
 import { formatACFDate } from '../utils/date'
-import '../css/DocumentsTab.css';
+import { ErrorMessage, LoadingIndicator } from './StatusMessages'
+import { useConfirmDialog } from './ConfirmDialog'
+import '../css/DocumentsTab.css'
 
 function DocumentTab({ authHeader }) {
-  const [documents, setDocuments] = useState([]);
-  const [showUploadForm, setShowUploadForm] = useState(false);
-  const [uploadName, setUploadName] = useState('');
-  const [uploadFile, setUploadFile] = useState(null);
-  const [uploadMessage, setUploadMessage] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
+  const [documents, setDocuments] = useState([])
+  const [showUploadForm, setShowUploadForm] = useState(false)
+  const [uploadName, setUploadName] = useState('')
+  const [uploadFile, setUploadFile] = useState(null)
+  const [uploadMessage, setUploadMessage] = useState('')
+  const [uploadError, setUploadError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [busy, setBusy] = useState(null)
 
   useEffect(() => {
-    loadDocuments();
-  }, []);
+    let active = true
+    fetchDocuments(authHeader)
+      .then(data => {
+        if (active) setDocuments(data)
+      })
+      .catch(err => {
+        if (active) setLoadError(err.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [authHeader])
 
-  async function loadDocuments() {
+  async function handleUploadSubmit(event) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setUploadError('')
+    setUploadMessage('')
+    if (!uploadName.trim() || !uploadFile) {
+      setUploadError('Ange ett filnamn och välj en fil.')
+      return
+    }
+
+    setBusy('upload')
     try {
-      const docs = await fetchDocuments();
-      setDocuments(docs);
+      const document = await createDocument(authHeader, uploadName, uploadFile)
+      setDocuments(current => [document, ...current])
+      setUploadMessage('Dokumentet har laddats upp.')
+      setUploadName('')
+      setUploadFile(null)
+      form.reset()
+      setShowUploadForm(false)
     } catch (err) {
-      console.error('Error loading documents:', err);
+      setUploadError(err.message)
+    } finally {
+      setBusy(null)
     }
   }
 
-  async function handleUploadSubmit(e) {
-    e.preventDefault();
-    setUploadMessage('');
-    if (!uploadName || !uploadFile) {
-      setUploadMessage('Please enter a file name and select a file.');
-      return;
-    }
+  async function handleDelete(document) {
+    const confirmed = await confirm({
+      title: 'Ta bort dokument?',
+      message: `Vill du ta bort "${document.file_name || document.title}"?`,
+      confirmLabel: 'Ta bort dokument',
+      danger: true
+    })
+    if (!confirmed) return
 
-    // Build ACF date in yyyymmdd format (matches Events tab)
-    const now = new Date();
-    const acfUploadDate =
-      String(now.getFullYear()) +
-      String(now.getMonth() + 1).padStart(2, '0') +
-      String(now.getDate()).padStart(2, '0');
-
-    const userData = JSON.parse(sessionStorage.getItem('fenix_user') || '{}');
-
-    // Use the real file name from the file input (includes extension)
-    const realFileName = uploadFile?.name || uploadName;
-
+    setBusy(document.id)
+    setLoadError('')
     try {
-      await createDocument(
-        sessionStorage.getItem('fenix_auth'),
-        realFileName,
-        '#',
-        acfUploadDate,
-        userData.id
-      );
-      setUploadMessage('Document uploaded successfully!');
-      setUploadName('');
-      setUploadFile(null);
-      setShowUploadForm(false);
-      loadDocuments();
+      await deleteDocument(authHeader, document.id)
+      setDocuments(current => current.filter(item => item.id !== document.id))
     } catch (err) {
-      setUploadMessage('Upload failed: ' + err.message);
+      setLoadError(err.message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleDownload(document) {
+    setLoadError('')
+    setBusy(`download-${document.id}`)
+    try {
+      const result = await downloadDocument(authHeader, document)
+      if (typeof result === 'string') {
+        window.open(result, '_blank', 'noopener,noreferrer')
+        return
+      }
+      const url = URL.createObjectURL(result.blob)
+      const link = window.document.createElement('a')
+      link.href = url
+      link.download = result.fileName
+      window.document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setLoadError(err.message)
+    } finally {
+      setBusy(null)
     }
   }
 
   return (
-    <div className="documents-tab">
-      <div className="tab-header">
-        <h2>Document Library</h2>
-        <button onClick={() => setShowUploadForm(!showUploadForm)}>
-          {showUploadForm ? 'Cancel' : '+ Upload Document'}
-        </button>
-      </div>
-
-      {showUploadForm && (
-        <form onSubmit={handleUploadSubmit} className="upload-form">
-          <h3>Upload a Document</h3>
-          <div className="form-group">
-            <label>File Name *</label>
-            <input
-              type="text"
-              value={uploadName}
-              onChange={(e) => setUploadName(e.target.value)}
-              placeholder="e.g., Q3 Meeting Notes"
-            />
+    <>
+      {confirmDialog}
+      <div className="documents-tab">
+        <div className="tab-header">
+          <div>
+            <h2>Dokument</h2>
+            <p>Alla medlemmar kan se dokumenten. Du kan bara ta bort dina egna.</p>
           </div>
-          <div className="form-group">
-            <label>Select File *</label>
-            <input
-              type="file"
-              onChange={(e) => setUploadFile(e.target.files[0])}
-            />
-          </div>
-          <button type="submit">Upload</button>
-          {uploadMessage && <p className="message">{uploadMessage}</p>}
-        </form>
-      )}
+          <button type="button" onClick={() => setShowUploadForm(open => !open)}>
+            {showUploadForm ? 'Avbryt' : '+ Ladda upp dokument'}
+          </button>
+        </div>
 
-      <div className="document-list">
-        {documents.length === 0 ? (
-          <p>No documents uploaded yet.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>File Name</th>
-                <th>Uploaded By</th>
-                <th>Upload Date</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {documents.map((doc) => (
-                <tr key={doc.id}>
-                  <td>{doc.title?.rendered || doc.acf?.file_name || 'Untitled'}</td>
-                  <td>{doc.acf?.uploaded_by || '—'}</td>
-                  <td>{formatACFDate(doc.acf?.upload_date)}</td>
-                  <td>
-                    <a href={doc.acf?.file_url || '#'} download>
-                      Download
-                    </a>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <ErrorMessage>{loadError}</ErrorMessage>
+        {uploadMessage && <p className="document-success" role="status">{uploadMessage}</p>}
+
+        {showUploadForm && (
+          <form onSubmit={handleUploadSubmit} className="upload-form">
+            <h3>Ladda upp ett dokument</h3>
+            <div className="form-group">
+              <label htmlFor="document-name">Dokumentnamn *</label>
+              <input
+                id="document-name"
+                type="text"
+                value={uploadName}
+                maxLength={200}
+                onChange={event => setUploadName(event.target.value)}
+                placeholder="t.ex. Mötesanteckningar"
+                required
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="document-file">Fil * (max 10 MB)</label>
+              <input
+                id="document-file"
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp"
+                onChange={event => setUploadFile(event.target.files?.[0] || null)}
+                required
+              />
+            </div>
+            <ErrorMessage>{uploadError}</ErrorMessage>
+            <button type="submit" disabled={busy !== null}>
+              {busy === 'upload' ? 'Laddar upp…' : 'Ladda upp'}
+            </button>
+          </form>
         )}
+
+        <div className="document-list">
+          {loading ? (
+            <LoadingIndicator />
+          ) : !loadError && documents.length === 0 ? (
+            <p>Inga dokument har laddats upp ännu.</p>
+          ) : !loadError ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>Dokument</th>
+                  <th>Uppladdad av</th>
+                  <th>Datum</th>
+                  <th>Åtgärd</th>
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map(document => (
+                  <tr key={document.id}>
+                    <td>{document.file_name || document.title || 'Namnlöst dokument'}</td>
+                    <td>{document.uploaded_name}</td>
+                    <td>{formatACFDate(document.upload_date)}</td>
+                    <td>
+                      <div className="document-actions">
+                        {document.downloadable ? (
+                          <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => handleDownload(document)}
+                          >
+                            {busy === `download-${document.id}` ? 'Hämtar…' : 'Ladda ner'}
+                          </button>
+                        ) : (
+                          <span className="document-unavailable">Filen saknas</span>
+                        )}
+                        {document.can_delete && (
+                          <button
+                            type="button"
+                            className="document-delete"
+                            disabled={busy !== null}
+                            onClick={() => handleDelete(document)}
+                          >
+                            {busy === document.id ? 'Tar bort…' : 'Ta bort'}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </div>
       </div>
-    </div>
-  );
+    </>
+  )
 }
 
-export default DocumentTab;
+export default DocumentTab
