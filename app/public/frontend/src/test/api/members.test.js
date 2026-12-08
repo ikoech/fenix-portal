@@ -20,7 +20,6 @@ test('profile update sends company and multiline profile fields to the existing 
   }
   assert.deepEqual(await updateMember('test-authorization', 42, data), data)
 })
-
 test('profile update surfaces backend errors', async () => {
   globalThis.fetch = async () => ({
     ok: false,

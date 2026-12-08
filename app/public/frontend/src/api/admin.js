@@ -47,6 +47,9 @@ export async function deleteEvent(authHeader, eventId) {
     method: 'DELETE',
     headers: { 'Authorization': authHeader }
   })
-  if (!res.ok) throw new Error('Kunde inte ta bort evenemanget')
-  return res.json()
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    throw new Error(data?.message || `Kunde inte ta bort evenemanget (${res.status})`)
+  }
+  return data
 }

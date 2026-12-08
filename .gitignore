@@ -9,6 +9,21 @@ logs/
 app/public/.env
 app/public/wp-config.php
 
+# WordPress core and locally installed extensions
+app/public/wp-admin/
+app/public/wp-includes/
+app/public/wp-*.php
+!app/public/wp-config-sample.php
+app/public/index.php
+app/public/license.txt
+app/public/readme.html
+app/public/xmlrpc.php
+app/public/.htaccess
+app/public/local-xdebuginfo.php
+app/public/wp-content/*
+!app/public/wp-content/mu-plugins/
+!app/public/wp-content/mu-plugins/**
+
 # Frontend build artifacts
 app/public/frontend/node_modules/
 app/public/frontend/dist/
@@ -24,14 +39,10 @@ app/public/wp-content/ewww/
 app/public/wp-content/debug.log
 
 # Local database exports and editor backups
-sql/local*.sql
+app/sql/local*.sql
 *.bak
 *.backup
 *~
-
-# Locally installed WordPress plugins
-app/public/wp-content/plugins/jwt-authentication-for-wp-rest-api/
-app/public/wp-content/plugins/fluent-smtp/
 
 # OS junk
 Thumbs.db

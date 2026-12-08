@@ -376,6 +376,8 @@ function AdminTab({ user }) {
   }
 
   return (
+    <>
+    {confirmDialog}
     <section className="admin-section">
       <h2>Administratörspanel</h2>
       <ErrorMessage>{error}</ErrorMessage>
@@ -709,6 +711,7 @@ function AdminTab({ user }) {
       )}
 
     </section>
+    </>
   )
 }
 

@@ -190,6 +190,8 @@
   font-family: "Segoe Script", "Bradley Hand", cursive;
   font-weight: 600;
   margin: 0 0 12px;
+  text-align: center;
+  word-spacing: normal;
 }
 
 .member-bio {
@@ -199,6 +201,8 @@
   line-height: 1.6;
   margin: 0;
   overflow: hidden;
+  text-align: left;
+  word-spacing: normal;
   -webkit-box-orient: vertical;
   line-clamp: 3;
   -webkit-line-clamp: 3;
@@ -285,11 +289,6 @@
   color: #172333;
   font-size: 15px;
   line-height: 1.7;
-}
-
-p{
-    text-align: justify;
-
 }
 
 .member-detail-bio h3 {

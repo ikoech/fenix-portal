@@ -87,7 +87,7 @@ function MemberDetails({ member, onBack }) {
     ['E-post', member.email, false],
     ['Webbplats', acf.website, true],
     ['LinkedIn', acf.linkedin, true],
-  ]
+  ].filter(([, value]) => String(value || '').trim())
 
   return (
     <section className="member-detail-view">
@@ -135,9 +135,7 @@ function MemberDetails({ member, onBack }) {
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>
-                  {!value ? (
-                    <span className="member-detail-unavailable">Ej angiven</span>
-                  ) : label === 'LinkedIn' ? (
+                  {label === 'LinkedIn' ? (
                     <a
                       className="member-linkedin-button"
                       href={value}

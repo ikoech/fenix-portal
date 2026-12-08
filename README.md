@@ -22,9 +22,13 @@ WordPress-tillägg och skapa testdata utan uppgifter om riktiga personer.
 | JWT Authentication for WP REST API | Ja | Frontendens inloggning och autentiserade API-anrop använder JWT. Tillägget ingår inte i repot. |
 | FluentSMTP | Nej, bara vid e-posttest | Använd en lokal e-postfångare, till exempel Mailpit, i stället för att skicka riktiga mejl. |
 
-ACF och CPT UI finns redan under `app/public/wp-content/plugins/`. Aktivera dem
-i WordPress-admin. JWT-tillägget måste installeras separat och konfigureras
-enligt dess dokumentation. Lägg aldrig hemliga nycklar eller lösenord i Git.
+WordPress kärnfiler (`wp-admin`, `wp-includes`), tillägg och teman versionshanteras
+inte i det här repot. Local installerar WordPress lokalt. Installera ACF och
+CPT UI via WordPress-admin; installera JWT-tillägget separat och konfigurera det
+enligt dess dokumentation. Projektets egna MU-tillägg och frontend finns i Git.
+`app/public/wp-config-sample.php` är en mall. Den riktiga `wp-config.php` ska
+stanna lokal och innehålla lokala inställningar; lägg aldrig hemliga nycklar
+eller lösenord i Git.
 
 Filerna under `app/public/wp-content/mu-plugins/` är projektets egna
 must-use-tillägg. WordPress laddar dem automatiskt; de ska inte aktiveras från
