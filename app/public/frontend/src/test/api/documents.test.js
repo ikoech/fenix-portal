@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchDocuments, createDocument, deleteDocument } from '../../api/documents.js'
+import { fetchDocuments, createDocument, deleteDocument, downloadDocument } from '../../api/documents.js'
 
 const originalFetch = globalThis.fetch
 const originalFile = globalThis.File
@@ -60,4 +60,15 @@ test('document requests do not expose unrelated server messages', async () => {
   })
 
   await assert.rejects(fetchDocuments('Bearer expired'), /Kunde inte hämta dokument \(401\)/)
+})
+
+test('download reports non-portal errors in Swedish', async () => {
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 401,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({ code: 'rest_forbidden', message: 'Sorry, you are not allowed to do that.' })
+  })
+
+  await assert.rejects(downloadDocument('Bearer expired', { id: 7 }), /Dokumentet kunde inte hämtas \(401\)/)
 })

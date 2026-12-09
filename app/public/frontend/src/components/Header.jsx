@@ -84,7 +84,7 @@ function Header({
                 ref={menuButtonRef}
                 className={`tab header-menu-toggle${['contact', 'tfa', 'Documents'].includes(activeTab) ? ' active' : ''}`}
                 type="button"
-                aria-label={menuOpen ? 'Close additional navigation options' : 'Open additional navigation options'}
+                aria-label={menuOpen ? 'Stäng fler navigeringsalternativ' : 'Öppna fler navigeringsalternativ'}
                 aria-expanded={menuOpen}
                 aria-controls="header-more-menu"
                 onClick={() => setMenuOpen(open => !open)}
@@ -119,7 +119,7 @@ function Header({
                       type="button"
                       onClick={() => selectTab('Documents')}
                     >
-                      Document Library
+                      Dokument
                     </button>
                   </>
                 )}

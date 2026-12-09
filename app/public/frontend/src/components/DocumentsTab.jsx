@@ -18,6 +18,12 @@ function DocumentTab({ authHeader }) {
   const [busy, setBusy] = useState(null)
 
   useEffect(() => {
+    const previousTitle = window.document.title
+    window.document.title = 'Dokument – Fenix medlemsportal'
+    return () => { window.document.title = previousTitle }
+  }, [])
+
+  useEffect(() => {
     let active = true
     fetchDocuments(authHeader)
       .then(data => {
@@ -121,7 +127,7 @@ function DocumentTab({ authHeader }) {
         {uploadMessage && <p className="document-success" role="status">{uploadMessage}</p>}
 
         {showUploadForm && (
-          <form onSubmit={handleUploadSubmit} className="upload-form">
+          <form onSubmit={handleUploadSubmit} className="upload-form" noValidate>
             <h3>Ladda upp ett dokument</h3>
             <div className="form-group">
               <label htmlFor="document-name">Dokumentnamn *</label>
@@ -137,13 +143,19 @@ function DocumentTab({ authHeader }) {
             </div>
             <div className="form-group">
               <label htmlFor="document-file">Fil * (max 10 MB)</label>
-              <input
-                id="document-file"
-                type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp"
-                onChange={event => setUploadFile(event.target.files?.[0] || null)}
-                required
-              />
+              <div className="document-file-picker">
+                <input
+                  id="document-file"
+                  className="document-file-input"
+                  type="file"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp"
+                  onChange={event => setUploadFile(event.target.files?.[0] || null)}
+                  aria-describedby="document-file-name"
+                  required
+                />
+                <label htmlFor="document-file" aria-hidden="true" className="document-file-button">Välj fil</label>
+                <span id="document-file-name" aria-live="polite">{uploadFile?.name || 'Ingen fil vald'}</span>
+              </div>
             </div>
             <ErrorMessage>{uploadError}</ErrorMessage>
             <button type="submit" disabled={busy !== null}>

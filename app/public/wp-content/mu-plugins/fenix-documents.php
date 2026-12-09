@@ -77,7 +77,7 @@ function fenix_document_data( $post ) {
 	$owner = get_userdata( $owner_id );
 	$legacy_url = (string) get_post_meta( $post_id, 'file_url', true );
 	$private_path = (string) get_post_meta( $post_id, '_fenix_document_private_path', true );
-	$downloadable = '' !== $private_path || (bool) wp_http_validate_url( $legacy_url );
+	$downloadable = (bool) fenix_resolve_document_path( $private_path ) || (bool) wp_http_validate_url( $legacy_url );
 
 	return array(
 		'id'            => $post_id,
@@ -92,6 +92,25 @@ function fenix_document_data( $post ) {
 		'uploaded_name' => $owner ? $owner->display_name : 'Okänd medlem',
 		'can_delete'    => $owner_id === get_current_user_id() || current_user_can( 'manage_options' ),
 	);
+}
+
+function fenix_private_documents_directory() {
+	return trailingslashit( dirname( untrailingslashit( ABSPATH ) ) ) . 'fenix-private-documents';
+}
+
+function fenix_resolve_document_path( $stored_path ) {
+	$stored_path = trim( (string) $stored_path );
+	if ( '' === $stored_path ) {
+		return '';
+	}
+
+	$file_name = basename( wp_normalize_path( $stored_path ) );
+	if ( '' === $file_name || '.' === $file_name || '..' === $file_name ) {
+		return '';
+	}
+
+	$path = trailingslashit( fenix_private_documents_directory() ) . $file_name;
+	return is_file( $path ) && is_readable( $path ) ? $path : '';
 }
 
 function fenix_list_documents() {
@@ -144,7 +163,7 @@ function fenix_upload_document( WP_REST_Request $request ) {
 		return new WP_Error( 'fenix_document_type', 'Filtypen stöds inte. Använd PDF, Office-dokument, text, CSV eller bild.', array( 'status' => 400 ) );
 	}
 
-	$directory = trailingslashit( dirname( ABSPATH ) ) . 'fenix-private-documents';
+	$directory = fenix_private_documents_directory();
 	if ( ! wp_mkdir_p( $directory ) || ! wp_is_writable( $directory ) ) {
 		return new WP_Error( 'fenix_document_storage', 'Dokumentlagringen är inte tillgänglig.', array( 'status' => 500 ) );
 	}
@@ -210,7 +229,9 @@ function fenix_delete_document( WP_REST_Request $request ) {
 		return new WP_Error( 'fenix_document_forbidden', 'Du kan bara ta bort dina egna dokument.', array( 'status' => 403 ) );
 	}
 
-	$private_path = (string) get_post_meta( $post->ID, '_fenix_document_private_path', true );
+	$private_path = fenix_resolve_document_path(
+		get_post_meta( $post->ID, '_fenix_document_private_path', true )
+	);
 	$result = wp_delete_post( $post->ID, true );
 	if ( ! $result ) {
 		return new WP_Error( 'fenix_document_delete_failed', 'Dokumentet kunde inte tas bort.', array( 'status' => 500 ) );
@@ -226,9 +247,10 @@ function fenix_download_document( WP_REST_Request $request ) {
 	if ( is_wp_error( $post ) ) {
 		return $post;
 	}
-	$private_path = (string) get_post_meta( $post->ID, '_fenix_document_private_path', true );
+	$stored_private_path = (string) get_post_meta( $post->ID, '_fenix_document_private_path', true );
+	$private_path = fenix_resolve_document_path( $stored_private_path );
 	$legacy_url = (string) get_post_meta( $post->ID, 'file_url', true );
-	if ( ! $private_path ) {
+	if ( '' === $stored_private_path ) {
 		return new WP_REST_Response( array( 'redirect_url' => $legacy_url ), 200 );
 	}
 	if ( ! is_file( $private_path ) || ! is_readable( $private_path ) ) {

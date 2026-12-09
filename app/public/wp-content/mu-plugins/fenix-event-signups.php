@@ -35,6 +35,10 @@ add_action(
 								return is_numeric( $value ) && (int) $value > 0 && (string) (int) $value === (string) $value;
 							},
 						),
+						'member_id' => array(
+							'required' => false,
+							'type'     => 'integer',
+						),
 					),
 				),
 			)
@@ -79,6 +83,10 @@ add_action(
 						'type'              => 'integer',
 						'default'           => 0,
 						'sanitize_callback' => 'absint',
+					),
+					'substitute_name' => array(
+						'required' => false,
+						'type'     => 'string',
 					),
 				),
 			)
@@ -258,6 +266,10 @@ function fenix_restrict_private_post_type_queries( $args, $post_type ) {
 }
 
 function fenix_get_event_signup_summary() {
+	$sync = fenix_auto_signup_upcoming_events();
+	if ( is_wp_error( $sync ) ) {
+		return $sync;
+	}
 	$signup_ids = get_posts(
 		array(
 			'post_type'      => 'event_signup',
@@ -326,10 +338,18 @@ function fenix_get_event_signup_summary() {
 			'cancelled_by' => $cancel_user ? $cancel_user->display_name : '',
 			'status'       => $cancelled_at ? 'cancelled' : 'active',
 		);
-		$rows = array( array_merge( $members[ $member_id ], $details, array( 'type' => 'member' ) ) );
+		$member_row = array_merge( $members[ $member_id ], $details, array( 'type' => 'member' ) );
+		$rows = array( $member_row );
+		$independent_guests = $cancelled_at && get_post_meta( $signup_id, '_fenix_guests_independent', true );
+		$guest_rows = array();
 		foreach ( fenix_signup_guests( $signup_id ) as $guest ) {
-			$rows[] = array_merge(
-				$details,
+			$guest_details = $details;
+			if ( $independent_guests ) {
+				$guest_details['cancelled_at'] = '';
+				$guest_details['cancelled_by'] = '';
+			}
+			$guest_rows[] = array_merge(
+				$guest_details,
 				array(
 					'id'           => $guest['id'],
 					'name'         => $guest['name'],
@@ -342,14 +362,22 @@ function fenix_get_event_signup_summary() {
 					'inviter_name' => $members[ $member_id ]['name'],
 				)
 			);
-			if ( ! $cancelled_at && 'active' === $guest['status'] ) {
+			if ( ( ! $cancelled_at || $independent_guests ) && 'active' === $guest['status'] ) {
+				if ( ! isset( $breakdown[ $event_id ] ) ) {
+					$breakdown[ $event_id ] = array( 'members' => 0, 'guests' => 0 );
+				}
 				++$breakdown[ $event_id ]['guests'];
 			}
 		}
 		if ( $cancelled_at ) {
-			$cancelled[ $event_id ] = array_merge( isset( $cancelled[ $event_id ] ) ? $cancelled[ $event_id ] : array(), $rows );
+			$cancelled[ $event_id ] = array_merge( isset( $cancelled[ $event_id ] ) ? $cancelled[ $event_id ] : array(), $rows, $independent_guests ? array() : $guest_rows );
+			if ( $independent_guests ) {
+				$attendees[ $event_id ] = array_merge( isset( $attendees[ $event_id ] ) ? $attendees[ $event_id ] : array(), $guest_rows );
+			}
 		} else {
-			$attendees[ $event_id ] = array_merge( isset( $attendees[ $event_id ] ) ? $attendees[ $event_id ] : array(), $rows );
+			$attendees[ $event_id ] = array_merge( isset( $attendees[ $event_id ] ) ? $attendees[ $event_id ] : array(), $rows, $guest_rows );
+		}
+		if ( isset( $breakdown[ $event_id ] ) ) {
 			$counts[ $event_id ] = $breakdown[ $event_id ]['members'] + $breakdown[ $event_id ]['guests'];
 		}
 	}
@@ -366,21 +394,12 @@ function fenix_get_event_signup_summary() {
 			if ( ! $profile ) {
 				continue;
 			}
-			$substitute = array();
-			$substitute_id = absint( $record['substitute_id'] ?? 0 );
-			if ( $substitute_id && get_userdata( $substitute_id ) ) {
-				$substitute_profile = fenix_get_public_member_profile_data( $substitute_id );
-				$substitute = array(
-					'id'   => $substitute_id,
-					'name' => $substitute_profile['name'],
-				);
-			}
 			$row = array(
 				'id'           => (int) $member_id,
 				'name'         => $profile['name'],
 				'company'      => $profile['acf']['company'],
 				'reported_at'  => (string) ( $record['reported_at'] ?? '' ),
-				'substitute'   => $substitute,
+				'substitute'   => fenix_absence_substitute( $record ),
 			);
 			$absences[ (int) $event_id ][] = $row;
 			if ( (int) $member_id === $user_id ) {
@@ -398,6 +417,7 @@ function fenix_get_event_signup_summary() {
 			'cancelled' => (object) $cancelled,
 			'absences'  => (object) $absences,
 			'myAbsences' => (object) $my_absences,
+			'autoPending' => current_user_can( 'manage_options' ) ? (object) $sync : (object) array(),
 		)
 	);
 }
@@ -485,12 +505,16 @@ function fenix_rebuild_active_count_locked( $event_id ) {
 	foreach ( fenix_event_signup_ids( $event_id ) as $signup_id ) {
 		wp_cache_delete( $signup_id, 'post_meta' );
 		$member_id = absint( get_post_meta( $signup_id, 'member_id', true ) );
-		if ( ! $member_id || ! get_userdata( $member_id ) || isset( $seen[ $member_id ] )
-			|| get_post_meta( $signup_id, 'cancelled_at', true ) ) {
+		if ( ! $member_id || ! get_userdata( $member_id ) ) {
 			continue;
 		}
-		$seen[ $member_id ] = true;
-		$count += 1 + count( fenix_counted_signup_guests( $signup_id ) );
+		$cancelled = get_post_meta( $signup_id, 'cancelled_at', true );
+		if ( ! $cancelled && ! isset( $seen[ $member_id ] ) ) {
+			$seen[ $member_id ] = true;
+			$count += 1 + count( fenix_counted_signup_guests( $signup_id ) );
+		} elseif ( $cancelled && get_post_meta( $signup_id, '_fenix_guests_independent', true ) ) {
+			$count += count( fenix_counted_signup_guests( $signup_id ) );
+		}
 	}
 	if ( ! fenix_write_verified_meta( $event_id, '_fenix_active_count', $count )
 		|| ! fenix_write_verified_meta( $event_id, '_fenix_count_dirty', '0' ) ) {
@@ -622,6 +646,97 @@ add_action( 'init', static function () {
 add_action( 'fenix_rebuild_all_counts', 'fenix_rebuild_all_counts' );
 add_action( 'init', 'fenix_migrate_pending_event_guests' );
 
+add_action( 'init', static function () {
+	if ( ! wp_next_scheduled( 'fenix_auto_signup_upcoming_events' ) ) {
+		$result = wp_schedule_event( time(), 'hourly', 'fenix_auto_signup_upcoming_events', array(), true );
+		if ( is_wp_error( $result ) || false === $result ) {
+			error_log( 'Fenix automatic signup scheduling failed' . ( is_wp_error( $result ) ? ': ' . $result->get_error_message() : '.' ) );
+		}
+	}
+} );
+add_action( 'fenix_auto_signup_upcoming_events', static function () {
+	$result = fenix_auto_signup_upcoming_events();
+	if ( is_wp_error( $result ) ) {
+		error_log( 'Fenix automatic signup failed: ' . $result->get_error_message() );
+	}
+} );
+
+function fenix_auto_signup_upcoming_events() {
+	$member_ids = array_map( 'intval', get_users( array( 'fields' => 'ID', 'orderby' => 'ID', 'order' => 'ASC' ) ) );
+	$event_ids = get_posts( array( 'post_type' => 'event', 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids' ) );
+	$pending = array();
+	foreach ( $event_ids as $event_id ) {
+		$result = fenix_with_event_lock( (int) $event_id, static function () use ( $event_id, $member_ids ) {
+			clean_post_cache( $event_id );
+			$event = get_post( $event_id );
+			$date = preg_replace( '/\D+/', '', (string) get_post_meta( $event_id, 'event_date', true ) );
+			if ( ! $event || 'publish' !== $event->post_status || ! preg_match( '/^\d{8}$/', $date )
+				|| ! checkdate( (int) substr( $date, 4, 2 ), (int) substr( $date, 6, 2 ), (int) substr( $date, 0, 4 ) )
+				|| $date < current_time( 'Ymd' ) ) {
+				return array();
+			}
+			$processed = get_post_meta( $event_id, '_fenix_auto_signup_members', true );
+			if ( '' === $processed ) {
+				$processed = array();
+			} elseif ( ! is_array( $processed ) ) {
+				return new WP_Error( 'fenix_auto_signup_invalid_state', 'Status för automatisk anmälan är ogiltig. Kontakta en administratör.', array( 'status' => 500 ) );
+			}
+			foreach ( $processed as $status ) {
+				if ( ! in_array( $status, array( 'existing', 'signed', 'full' ), true ) ) {
+					return new WP_Error( 'fenix_auto_signup_invalid_state', 'Status för automatisk anmälan är ogiltig. Kontakta en administratör.', array( 'status' => 500 ) );
+				}
+			}
+			$existing = array();
+			foreach ( fenix_event_signup_ids( $event_id ) as $signup_id ) {
+				$existing[ absint( get_post_meta( $signup_id, 'member_id', true ) ) ] = true;
+			}
+			$absences = fenix_get_event_absences( (int) $event_id );
+			foreach ( $member_ids as $member_id ) {
+				if ( isset( $processed[ $member_id ] ) || ! get_userdata( $member_id ) ) {
+					continue;
+				}
+				if ( isset( $existing[ $member_id ] ) || isset( $absences[ $member_id ] ) ) {
+					$processed[ $member_id ] = 'existing';
+				} else {
+					$count = fenix_prepare_event_count( $event_id );
+					if ( is_wp_error( $count ) ) {
+						return $count;
+					}
+					$max = (int) get_post_meta( $event_id, 'max_attendees', true );
+					if ( $max > 0 && $count >= $max ) {
+						$processed[ $member_id ] = 'full';
+					} else {
+						$signup = fenix_create_member_signup_locked( (int) $event_id, $member_id );
+						if ( is_wp_error( $signup ) ) {
+							return $signup;
+						}
+						$processed[ $member_id ] = 'signed';
+						$existing[ $member_id ] = true;
+					}
+				}
+				if ( ! fenix_write_verified_meta( $event_id, '_fenix_auto_signup_members', $processed ) ) {
+					return new WP_Error( 'fenix_auto_signup_save_failed', 'Automatisk anmälan kunde inte sparas.', array( 'status' => 500 ) );
+				}
+			}
+			$waiting = array();
+			foreach ( $member_ids as $member_id ) {
+				if ( isset( $processed[ $member_id ] ) && 'full' === $processed[ $member_id ]
+					&& ! isset( $existing[ $member_id ] ) && ! isset( $absences[ $member_id ] ) ) {
+					$waiting[] = $member_id;
+				}
+			}
+			return $waiting;
+		} );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( $result ) {
+			$pending[ (int) $event_id ] = $result;
+		}
+	}
+	return $pending;
+}
+
 function fenix_unschedule_count_rebuild() {
 	$result = wp_clear_scheduled_hook( 'fenix_rebuild_all_counts', array(), true );
 	if ( is_wp_error( $result ) ) {
@@ -653,80 +768,92 @@ function fenix_create_event_signup( WP_REST_Request $request ) {
 		return new WP_Error( 'fenix_invalid_event', 'Invalid event ID.', array( 'status' => 400 ) );
 	}
 	$event_id = (int) $raw_id;
-	return fenix_with_event_lock( $event_id, static function () use ( $event_id ) {
-		clean_post_cache( $event_id );
-		$event = get_post( $event_id );
-		if ( ! $event || 'event' !== $event->post_type || 'publish' !== $event->post_status ) {
-			return new WP_Error( 'fenix_invalid_event', 'The selected event does not exist or is not available.', array( 'status' => 404 ) );
-		}
-		$user_id = get_current_user_id();
-		foreach ( fenix_event_signup_ids( $event_id ) as $id ) {
-			wp_cache_delete( $id, 'post_meta' );
-			if ( (int) get_post_meta( $id, 'member_id', true ) === $user_id && ! get_post_meta( $id, 'cancelled_at', true ) ) {
-				return new WP_Error( 'fenix_duplicate_signup', 'You are already signed up for this event.', array( 'status' => 409 ) );
-			}
-		}
-		$count = fenix_prepare_event_count( $event_id );
-		if ( is_wp_error( $count ) ) {
-			return $count;
-		}
-		$capacity_error = fenix_event_capacity_error( $event_id );
-		if ( $capacity_error ) {
-			return $capacity_error;
-		}
-		$absences = fenix_get_event_absences( $event_id );
-		if ( isset( $absences[ $user_id ] ) ) {
-			unset( $absences[ $user_id ] );
-			if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
-				return new WP_Error( 'fenix_absence_clear_failed', 'Den tidigare frånvaron kunde inte tas bort.', array( 'status' => 500 ) );
-			}
-		}
-		if ( ! function_exists( 'update_field' ) ) {
-			return new WP_Error( 'fenix_acf_unavailable', 'Event signup fields are unavailable.', array( 'status' => 500 ) );
-		}
-		$dirty = fenix_mark_count_dirty( $event_id );
-		if ( is_wp_error( $dirty ) ) {
-			return $dirty;
-		}
-		$signup_id = wp_insert_post(
-			array(
-				'post_type'   => 'event_signup',
-				'post_status' => 'draft',
-				'post_title'  => sprintf( 'Signup for event %d', $event_id ),
-				'post_author' => $user_id,
-			),
-			true
-		);
-		if ( is_wp_error( $signup_id ) ) {
-			return $signup_id;
-		}
-		// Fix 2: read back every required field before publishing.
-		$fields = array( 'member_id' => $user_id, 'event_id' => $event_id, 'signup_date' => current_time( 'mysql' ) );
-		foreach ( $fields as $key => $value ) {
-			update_field( $key, $value, $signup_id );
-			wp_cache_delete( $signup_id, 'post_meta' );
-			if ( (string) get_post_meta( $signup_id, $key, true ) !== (string) $value ) {
-				wp_delete_post( $signup_id, true );
-				return new WP_Error( 'fenix_signup_save_failed', sprintf( 'Could not save signup field %s.', $key ), array( 'status' => 500 ) );
-			}
-		}
-		$published_id = wp_update_post(
-			array( 'ID' => $signup_id, 'post_status' => 'publish' ),
-			true
-		);
-		if ( is_wp_error( $published_id ) ) {
-			wp_delete_post( $signup_id, true );
-			return $published_id;
-		}
-		clean_post_cache( $signup_id );
-		$published = get_post( $signup_id );
-		if ( ! $published || 'publish' !== $published->post_status ) {
-			wp_delete_post( $signup_id, true );
-			return new WP_Error( 'fenix_signup_save_failed', 'The signup could not be published.', array( 'status' => 500 ) );
-		}
-		$result = fenix_finish_count_change( $event_id, $count + 1 );
-		return is_wp_error( $result ) ? $result : new WP_REST_Response( array( 'id' => $signup_id ), 201 );
+	$member_id = $request->get_param( 'member_id' );
+	if ( null === $member_id ) {
+		$member_id = get_current_user_id();
+	} elseif ( ! current_user_can( 'manage_options' ) ) {
+		return new WP_Error( 'fenix_forbidden_signup', 'Du kan bara anmäla dig själv.', array( 'status' => 403 ) );
+	} elseif ( ! is_numeric( $member_id ) || (int) $member_id <= 0 || ! get_userdata( (int) $member_id ) ) {
+		return new WP_Error( 'fenix_invalid_member', 'Välj en giltig medlem.', array( 'status' => 400 ) );
+	}
+	$member_id = (int) $member_id;
+	return fenix_with_event_lock( $event_id, static function () use ( $event_id, $member_id ) {
+		return fenix_create_member_signup_locked( $event_id, $member_id );
 	} );
+}
+
+function fenix_create_member_signup_locked( $event_id, $user_id ) {
+	clean_post_cache( $event_id );
+	$event = get_post( $event_id );
+	if ( ! $event || 'event' !== $event->post_type || 'publish' !== $event->post_status ) {
+		return new WP_Error( 'fenix_invalid_event', 'The selected event does not exist or is not available.', array( 'status' => 404 ) );
+	}
+	foreach ( fenix_event_signup_ids( $event_id ) as $id ) {
+		wp_cache_delete( $id, 'post_meta' );
+		if ( (int) get_post_meta( $id, 'member_id', true ) === $user_id && ! get_post_meta( $id, 'cancelled_at', true ) ) {
+			return new WP_Error( 'fenix_duplicate_signup', 'You are already signed up for this event.', array( 'status' => 409 ) );
+		}
+	}
+	$count = fenix_prepare_event_count( $event_id );
+	if ( is_wp_error( $count ) ) {
+		return $count;
+	}
+	$capacity_error = fenix_event_capacity_error( $event_id );
+	if ( $capacity_error ) {
+		return $capacity_error;
+	}
+	$absences = fenix_get_event_absences( $event_id );
+	if ( isset( $absences[ $user_id ] ) ) {
+		unset( $absences[ $user_id ] );
+		if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
+			return new WP_Error( 'fenix_absence_clear_failed', 'Den tidigare frånvaron kunde inte tas bort.', array( 'status' => 500 ) );
+		}
+	}
+	if ( ! function_exists( 'update_field' ) ) {
+		return new WP_Error( 'fenix_acf_unavailable', 'Event signup fields are unavailable.', array( 'status' => 500 ) );
+	}
+	$dirty = fenix_mark_count_dirty( $event_id );
+	if ( is_wp_error( $dirty ) ) {
+		return $dirty;
+	}
+	$signup_id = wp_insert_post(
+		array(
+			'post_type'   => 'event_signup',
+			'post_status' => 'draft',
+			'post_title'  => sprintf( 'Signup for event %d', $event_id ),
+			'post_author' => $user_id,
+		),
+		true
+	);
+	if ( is_wp_error( $signup_id ) ) {
+		return $signup_id;
+	}
+	// Fix 2: read back every required field before publishing.
+	$fields = array( 'member_id' => $user_id, 'event_id' => $event_id, 'signup_date' => current_time( 'mysql' ) );
+	foreach ( $fields as $key => $value ) {
+		update_field( $key, $value, $signup_id );
+		wp_cache_delete( $signup_id, 'post_meta' );
+		if ( (string) get_post_meta( $signup_id, $key, true ) !== (string) $value ) {
+			wp_delete_post( $signup_id, true );
+			return new WP_Error( 'fenix_signup_save_failed', sprintf( 'Could not save signup field %s.', $key ), array( 'status' => 500 ) );
+		}
+	}
+	$published_id = wp_update_post(
+		array( 'ID' => $signup_id, 'post_status' => 'publish' ),
+		true
+	);
+	if ( is_wp_error( $published_id ) ) {
+		wp_delete_post( $signup_id, true );
+		return $published_id;
+	}
+	clean_post_cache( $signup_id );
+	$published = get_post( $signup_id );
+	if ( ! $published || 'publish' !== $published->post_status ) {
+		wp_delete_post( $signup_id, true );
+		return new WP_Error( 'fenix_signup_save_failed', 'The signup could not be published.', array( 'status' => 500 ) );
+	}
+	$result = fenix_finish_count_change( $event_id, $count + 1 );
+	return is_wp_error( $result ) ? $result : new WP_REST_Response( array( 'id' => $signup_id ), 201 );
 }
 
 function fenix_delete_event_signup( WP_REST_Request $request ) {
@@ -779,14 +906,15 @@ function fenix_delete_event_signup( WP_REST_Request $request ) {
 		if ( ! $matching ) {
 			return new WP_Error( 'fenix_signup_not_found', 'The active signup does not exist.', array( 'status' => 404 ) );
 		}
-		$removed = get_userdata( $member_id ) ? 1 + count( fenix_counted_signup_guests( $matching[0] ) ) : 0;
+		$removed = get_userdata( $member_id ) ? 1 : 0;
 		$dirty = fenix_mark_count_dirty( $event_id );
 		if ( is_wp_error( $dirty ) ) {
 			return $dirty;
 		}
 		// Fix 5: published posts use cancelled_at as their cancellation status.
-		foreach ( $matching as $id ) {
-			if ( ! fenix_write_verified_meta( $id, 'cancelled_by', get_current_user_id() )
+		foreach ( $matching as $index => $id ) {
+			if ( ( 0 === $index && ! fenix_write_verified_meta( $id, '_fenix_guests_independent', '1' ) )
+				|| ! fenix_write_verified_meta( $id, 'cancelled_by', get_current_user_id() )
 				|| ! fenix_write_verified_meta( $id, 'cancelled_at', current_time( 'mysql' ) ) ) {
 				return new WP_Error( 'fenix_signup_cancel_failed', 'Cancellation was only partially saved; the count will be rebuilt on the next change.', array( 'status' => 500 ) );
 			}
@@ -834,6 +962,18 @@ function fenix_get_event_absences( int $event_id ) {
 	);
 }
 
+function fenix_absence_substitute( array $record ) {
+	if ( isset( $record['substitute_name'] ) && is_string( $record['substitute_name'] ) ) {
+		return '' !== $record['substitute_name'] ? array( 'name' => $record['substitute_name'] ) : array();
+	}
+	$substitute_id = absint( $record['substitute_id'] ?? 0 );
+	if ( $substitute_id && get_userdata( $substitute_id ) ) {
+		$profile = fenix_get_public_member_profile_data( $substitute_id );
+		return array( 'id' => $substitute_id, 'name' => $profile['name'] );
+	}
+	return array();
+}
+
 function fenix_validate_absence_event( $event_id ) {
 	$event = get_post( $event_id );
 	if ( ! $event || 'event' !== $event->post_type || 'publish' !== $event->post_status ) {
@@ -849,12 +989,26 @@ function fenix_validate_absence_event( $event_id ) {
 function fenix_report_event_absence( WP_REST_Request $request ) {
 	$event_id     = absint( $request->get_param( 'event_id' ) );
 	$substitute_id = absint( $request->get_param( 'substitute_id' ) );
+	$substitute_name = $request->get_param( 'substitute_name' );
 	$event = fenix_validate_absence_event( $event_id );
 	if ( is_wp_error( $event ) ) {
 		return $event;
 	}
 	$member_id = get_current_user_id();
-	if ( $substitute_id && ( $substitute_id === $member_id || ! get_userdata( $substitute_id ) ) ) {
+	if ( null !== $substitute_name && ( ! is_string( $substitute_name ) || $substitute_id ) ) {
+		return new WP_Error( 'fenix_invalid_substitute', 'Ange ett giltigt namn på ersättaren.', array( 'status' => 400 ) );
+	}
+	if ( null !== $substitute_name ) {
+		$length = preg_match_all( '/[\s\S]/u', $substitute_name );
+		if ( false === $length || $length > 200 ) {
+			return new WP_Error( 'fenix_invalid_substitute', 'Ersättaren får innehålla högst 200 tecken.', array( 'status' => 400 ) );
+		}
+		$raw_name = trim( $substitute_name );
+		$substitute_name = trim( sanitize_text_field( $raw_name ) );
+		if ( '' !== $raw_name && '' === $substitute_name ) {
+			return new WP_Error( 'fenix_invalid_substitute', 'Ange ett giltigt namn på ersättaren.', array( 'status' => 400 ) );
+		}
+	} elseif ( $substitute_id && ( $substitute_id === $member_id || ! get_userdata( $substitute_id ) ) ) {
 		return new WP_Error( 'fenix_invalid_substitute', 'Välj en giltig ersättare.', array( 'status' => 400 ) );
 	}
 	if ( fenix_current_member_signup( $event_id, $member_id ) ) {
@@ -863,28 +1017,27 @@ function fenix_report_event_absence( WP_REST_Request $request ) {
 
 	return fenix_with_event_lock(
 		$event_id,
-		static function () use ( $event_id, $member_id, $substitute_id ) {
+		static function () use ( $event_id, $member_id, $substitute_id, $substitute_name ) {
 			wp_cache_delete( $event_id, 'post_meta' );
 			if ( fenix_current_member_signup( $event_id, $member_id ) ) {
 				return new WP_Error( 'fenix_signed_up', 'Avboka din anmälan innan du rapporterar frånvaro.', array( 'status' => 409 ) );
 			}
 			$absences = fenix_get_event_absences( $event_id );
 			$absences[ $member_id ] = array(
-				'substitute_id' => $substitute_id,
 				'reported_at'   => current_time( 'mysql' ),
 			);
+			if ( null !== $substitute_name ) {
+				$absences[ $member_id ]['substitute_name'] = $substitute_name;
+			} else {
+				$absences[ $member_id ]['substitute_id'] = $substitute_id;
+			}
 			if ( ! fenix_write_verified_meta( $event_id, 'fenix_event_absences', $absences ) ) {
 				return new WP_Error( 'fenix_absence_save_failed', 'Frånvaron kunde inte sparas.', array( 'status' => 500 ) );
-			}
-			$substitute = array();
-			if ( $substitute_id ) {
-				$profile = fenix_get_public_member_profile_data( $substitute_id );
-				$substitute = array( 'id' => $substitute_id, 'name' => $profile['name'] );
 			}
 			return new WP_REST_Response(
 				array(
 					'id'          => $member_id,
-					'substitute'  => $substitute,
+					'substitute'  => fenix_absence_substitute( $absences[ $member_id ] ),
 					'reported_at' => $absences[ $member_id ]['reported_at'],
 				),
 				200
@@ -998,6 +1151,10 @@ function fenix_add_event_guest( WP_REST_Request $request ) {
 }
 
 function fenix_get_guest_registration_options() {
+	$sync = fenix_auto_signup_upcoming_events();
+	if ( is_wp_error( $sync ) ) {
+		return $sync;
+	}
 	$today  = current_time( 'Ymd' );
 	$events = get_posts(
 		array(
@@ -1017,12 +1174,14 @@ function fenix_get_guest_registration_options() {
 			continue;
 		}
 
-		$capacity_error = fenix_event_capacity_error( $event_id );
+		$capacity_error = fenix_with_event_lock( $event_id, static function () use ( $event_id ) {
+			return fenix_event_capacity_error( $event_id );
+		} );
+		if ( is_wp_error( $capacity_error ) && 'fenix_event_full' === $capacity_error->get_error_code() ) {
+			continue;
+		}
 		if ( is_wp_error( $capacity_error ) ) {
 			return $capacity_error;
-		}
-		if ( $capacity_error ) {
-			continue;
 		}
 
 		$hosts = array();
@@ -1142,6 +1301,10 @@ function fenix_register_public_guest( WP_REST_Request $request ) {
 		return new WP_Error( 'fenix_guest_registration_rate_unavailable', 'Anmälan kunde inte skickas. Försök igen senare.', array( 'status' => 503 ) );
 	}
 
+	$sync = fenix_auto_signup_upcoming_events();
+	if ( is_wp_error( $sync ) ) {
+		return $sync;
+	}
 	$event_id  = (int) $raw_event_id;
 	$inviter_id = (int) $raw_inviter_id;
 	$result    = fenix_with_event_lock( $event_id, static function () use ( $event_id, $inviter_id, $name, $company, $email, $phone, $industry ) {
@@ -1165,7 +1328,7 @@ function fenix_register_public_guest( WP_REST_Request $request ) {
 		}
 
 		foreach ( fenix_event_signup_ids( $event_id ) as $event_signup_id ) {
-			if ( get_post_meta( $event_signup_id, 'cancelled_at', true ) ) {
+			if ( get_post_meta( $event_signup_id, 'cancelled_at', true ) && ! get_post_meta( $event_signup_id, '_fenix_guests_independent', true ) ) {
 				continue;
 			}
 			foreach ( fenix_signup_guests( $event_signup_id ) as $existing_guest ) {
@@ -1296,9 +1459,16 @@ function fenix_remove_event_guest( WP_REST_Request $request ) {
 	return fenix_with_event_lock( $event_id, static function () use ( $signup_id, $guest_id, $event_id ) {
 		wp_cache_delete( $signup_id, 'post_meta' );
 		clean_post_cache( $signup_id );
-		$signup = fenix_owned_active_signup( $signup_id );
-		if ( is_wp_error( $signup ) ) {
-			return $signup;
+		$signup = get_post( $signup_id );
+		if ( ! $signup || 'event_signup' !== $signup->post_type || 'publish' !== $signup->post_status ) {
+			return new WP_Error( 'fenix_signup_not_found', 'The signup does not exist.', array( 'status' => 404 ) );
+		}
+		$member_id = absint( get_post_meta( $signup_id, 'member_id', true ) );
+		if ( $member_id !== get_current_user_id() && ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error( 'fenix_forbidden_signup', 'Du kan bara hantera dina egna gäster.', array( 'status' => 403 ) );
+		}
+		if ( get_post_meta( $signup_id, 'cancelled_at', true ) && ! get_post_meta( $signup_id, '_fenix_guests_independent', true ) ) {
+			return new WP_Error( 'fenix_signup_cancelled', 'Gästanmälan är avbokad.', array( 'status' => 409 ) );
 		}
 		if ( absint( get_post_meta( $signup_id, 'event_id', true ) ) !== $event_id ) {
 			return new WP_Error( 'fenix_signup_changed', 'The signup event changed; retry.', array( 'status' => 409 ) );
@@ -1307,7 +1477,9 @@ function fenix_remove_event_guest( WP_REST_Request $request ) {
 		if ( is_wp_error( $count ) ) {
 			return $count;
 		}
-		$is_counted = fenix_current_member_signup( $event_id, get_current_user_id() ) === $signup_id;
+		$is_counted = get_post_meta( $signup_id, 'cancelled_at', true )
+			? (bool) get_post_meta( $signup_id, '_fenix_guests_independent', true )
+			: fenix_current_member_signup( $event_id, $member_id ) === $signup_id;
 		$guests = fenix_signup_guests( $signup_id );
 		$remaining = array_values( array_filter( $guests, static function ( $guest ) use ( $guest_id ) {
 			return $guest['id'] !== $guest_id;
@@ -1374,7 +1546,8 @@ function fenix_get_member_directory_export() {
 		}
 		foreach ( fenix_signup_guests( $signup_id ) as $guest ) {
 			$guest['signup_id'] = (int) $signup_id;
-			$guest['signup_cancelled'] = (bool) get_post_meta( $signup_id, 'cancelled_at', true );
+			$guest['signup_cancelled'] = (bool) get_post_meta( $signup_id, 'cancelled_at', true )
+				&& ! get_post_meta( $signup_id, '_fenix_guests_independent', true );
 			$guests_by_member[ $member_id ][] = $guest;
 		}
 	}

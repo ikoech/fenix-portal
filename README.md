@@ -87,8 +87,8 @@ emot vanlig e-post.
 2. Skapa ett framtida evenemang i WordPress-admin eller via portalens
    evenemangsformulär. Använd exempelvis titeln `TEST - Fenixmöte`, ett datum
    framåt i tiden, platsen `Testlokal` och ett lågt maxantal deltagare.
-3. Logga in i portalen med testmedlemmen. Anmäl testmedlemmen till mötet och
-   prova att avboka. Lägg vid behov till en testgäst, till exempel `Testgäst
+3. Logga in i portalen med testmedlemmen. Kontrollera att testmedlemmen är
+   anmäld automatiskt och prova att avboka. Lägg vid behov till en testgäst, till exempel `Testgäst
    Ett` med adressen `testgast01@example.test`.
 4. För att prova den publika gästanmälan på `/gastanmalan` behöver mötet ha en
    anmäld medlem som värd. Välj testmötet och testvärden i formuläret.

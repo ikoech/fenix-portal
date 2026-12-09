@@ -109,6 +109,10 @@
   grid-column: 2;
 }
 
+.event-admin-roster {
+  grid-column: 1 / -1;
+}
+
 .event-card:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
@@ -446,7 +450,7 @@
   border-radius: 6px;
 }
 
-.event-absence-form select {
+.event-absence-form input {
   min-width: 180px;
   padding: 7px;
   border: 1px solid #ccc;

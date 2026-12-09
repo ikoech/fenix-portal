@@ -19,6 +19,7 @@ function EventsTab({ user, onRequireLogin }) {
   const [signupCounts, setSignupCounts] = useState({})
   const [breakdown, setBreakdown] = useState({})
   const [attendees, setAttendees] = useState({})
+  const [autoPending, setAutoPending] = useState({})
   const [guestNames, setGuestNames] = useState({})
   const [guestEmails, setGuestEmails] = useState({})
   const [guestCompanies, setGuestCompanies] = useState({})
@@ -35,7 +36,7 @@ function EventsTab({ user, onRequireLogin }) {
   const [formMessage, setFormMessage] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [absenceEditors, setAbsenceEditors] = useState({})
-  const [substituteChoices, setSubstituteChoices] = useState({})
+  const [substituteNames, setSubstituteNames] = useState({})
 
   // WP returns title.rendered HTML-encoded (e.g. "Veckom&#246;te"), so decode before matching
   const normalize = value => {
@@ -74,6 +75,7 @@ function EventsTab({ user, onRequireLogin }) {
           setSignupCounts({})
           setBreakdown({})
           setAttendees({})
+          setAutoPending({})
           return
         }
 
@@ -88,6 +90,7 @@ function EventsTab({ user, onRequireLogin }) {
         setSignupCounts(summary.counts)
         setBreakdown(summary.breakdown)
         setAttendees(summary.attendees)
+        setAutoPending(summary.autoPending || {})
       } catch (err) {
         if (isCurrent) setError(err.message)
       } finally {
@@ -106,6 +109,7 @@ function EventsTab({ user, onRequireLogin }) {
     setSignupCounts(summary.counts)
     setBreakdown(summary.breakdown)
     setAttendees(summary.attendees)
+    setAutoPending(summary.autoPending || {})
   }
 
   const handleAbsence = async (eventId) => {
@@ -113,7 +117,7 @@ function EventsTab({ user, onRequireLogin }) {
     setError(null)
     try {
       const auth = sessionStorage.getItem('fenix_auth')
-      await reportEventAbsence(auth, eventId, Number(substituteChoices[eventId]) || 0)
+      await reportEventAbsence(auth, eventId, substituteNames[eventId] || '')
       await refreshSignups(auth)
       setAbsenceEditors(prev => ({ ...prev, [eventId]: false }))
     } catch (err) {
@@ -130,7 +134,7 @@ function EventsTab({ user, onRequireLogin }) {
       const auth = sessionStorage.getItem('fenix_auth')
       await deleteEventAbsence(auth, eventId)
       await refreshSignups(auth)
-      setSubstituteChoices(prev => ({ ...prev, [eventId]: '' }))
+      setSubstituteNames(prev => ({ ...prev, [eventId]: '' }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -165,7 +169,7 @@ function EventsTab({ user, onRequireLogin }) {
     }
     const confirmed = await confirm({
       title: 'Avboka anmälan?',
-      message: 'Vill du avboka din anmälan till detta event?',
+      message: 'Vill du avboka din anmälan till detta event? Dina gäster behåller sina anmälningar.',
       confirmLabel: 'Avboka',
       danger: true
     })
@@ -184,7 +188,7 @@ function EventsTab({ user, onRequireLogin }) {
     }
   }
 
-  const handleGuest = async (eventId, guestId) => {
+  const handleGuest = async (eventId, guestId, signupId) => {
     if (busy !== null) return
     const name = (guestNames[eventId] || '').trim()
     const email = (guestEmails[eventId] || '').trim()
@@ -201,7 +205,7 @@ function EventsTab({ user, onRequireLogin }) {
     setError(null)
     try {
       const auth = sessionStorage.getItem('fenix_auth')
-      if (guestId) await removeEventGuest(auth, signups[eventId], guestId)
+      if (guestId) await removeEventGuest(auth, signupId, guestId)
       else {
         await addEventGuest(auth, signups[eventId], name, email, company)
         setGuestNames(prev => ({ ...prev, [eventId]: '' }))
@@ -225,6 +229,7 @@ function EventsTab({ user, onRequireLogin }) {
       return
     }
 
+    let created = false
     try {
       const authHeader = sessionStorage.getItem('fenix_auth')
       const formattedDate = newDate.replace(/-/g, '') // "2026-12-01" → "20261201"
@@ -248,6 +253,7 @@ function EventsTab({ user, onRequireLogin }) {
         })
       })
       if (!res.ok) throw new Error('Kunde inte skapa eventet.')
+      created = true
       setFormMessage('Eventet har skapats!')
       setNewTitle('')
       setNewDate('')
@@ -259,8 +265,14 @@ function EventsTab({ user, onRequireLogin }) {
       setShowForm(false)
       const updated = await fetchEvents()
       setEvents(updated)
+      try {
+        await refreshSignups(authHeader)
+      } catch (err) {
+        setError(`Eventet skapades, men anmälningarna kunde inte uppdateras: ${err.message}`)
+      }
     } catch (err) {
-      setFormMessage('Kunde inte skapa eventet: ' + err.message)
+      if (created) setError(`Eventet skapades, men listan kunde inte uppdateras: ${err.message}`)
+      else setFormMessage('Kunde inte skapa eventet: ' + err.message)
     }
   }
 
@@ -286,14 +298,18 @@ function EventsTab({ user, onRequireLogin }) {
     const myAbsence = myAbsences[event.id]
     const currentCount = signupCounts[event.id] || 0
     const eventBreakdown = breakdown[event.id] || { members: 0, guests: 0 }
-    const myGuests = (attendees[event.id] || []).filter(person => person.type === 'guest' && person.signup_id === isSignedUp)
+    const eventAttendees = attendees[event.id] || []
+    const eventGuests = eventAttendees.filter(person => person.type === 'guest')
+    const myGuests = eventGuests.filter(person => Number(person.inviter_id) === Number(user?.id))
     const maxNum = parseInt(event.acf?.max_attendees, 10)
     const isFull = !isNaN(maxNum) && maxNum > 0 && currentCount >= maxNum
     const location = event.acf?.location || 'Ej bestämt'
     const maxAttendees = event.acf?.max_attendees || 'Ej angivet'
     const eventTime = event.acf?.event_time || ''
     const imageUrl = event.acf?.image_url || null
-    const showGuests = !isPast && user && isSignedUp
+    const showGuests = !isPast && user && (isSignedUp || myGuests.length > 0)
+    const waiting = autoPending[event.id] || []
+    const waitingMembers = members.filter(member => waiting.includes(Number(member.id)))
 
     return (
       <article key={event.id} className={`event-card${showGuests ? ' event-card--with-guests' : ''}`}>
@@ -360,7 +376,7 @@ function EventsTab({ user, onRequireLogin }) {
                   <div className="event-absence-status">
                     <span>Frånvaro anmäld{myAbsence.substitute?.name ? ` · Ersättare: ${myAbsence.substitute.name}` : ''}</span>
                     <button type="button" className="btn-cancel-link" disabled={busy === event.id} onClick={() => {
-                      setSubstituteChoices(prev => ({ ...prev, [event.id]: String(myAbsence.substitute?.id || '') }))
+                      setSubstituteNames(prev => ({ ...prev, [event.id]: myAbsence.substitute?.name || '' }))
                       setAbsenceEditors(prev => ({ ...prev, [event.id]: !prev[event.id] }))
                     }}>Ändra</button>
                     <button type="button" className="btn-cancel-link" disabled={busy === event.id} onClick={() => handleDeleteAbsence(event.id)}>Ta bort</button>
@@ -373,16 +389,14 @@ function EventsTab({ user, onRequireLogin }) {
                 {absenceEditors[event.id] && (
                   <div className="event-absence-form">
                     <label htmlFor={`substitute-${event.id}`}>Ersättare (valfritt)</label>
-                    <select
+                    <input
+                      type="text"
                       id={`substitute-${event.id}`}
-                      value={substituteChoices[event.id] || ''}
-                      onChange={e => setSubstituteChoices(prev => ({ ...prev, [event.id]: e.target.value }))}
-                    >
-                      <option value="">Ingen ersättare</option>
-                      {members.filter(member => Number(member.id) !== Number(user.id)).map(member => (
-                        <option key={member.id} value={member.id}>{member.name}</option>
-                      ))}
-                    </select>
+                      value={substituteNames[event.id] || ''}
+                      onChange={e => setSubstituteNames(prev => ({ ...prev, [event.id]: e.target.value }))}
+                      maxLength={200}
+                      placeholder="Namn på ersättare"
+                    />
                     <button type="button" className="btn-signup" disabled={busy === event.id} onClick={() => handleAbsence(event.id)}>
                       {busy === event.id ? 'Sparar…' : 'Spara frånvaro'}
                     </button>
@@ -398,10 +412,10 @@ function EventsTab({ user, onRequireLogin }) {
             {myGuests.length > 0 && <ul>
               {myGuests.map(guest => <li key={guest.id}>
                 <span>{guest.name}{guest.status === 'rejected' ? ' · Avvisad' : ''}{guest.company && ` · ${guest.company}`}{guest.email && ` · ${guest.email}`}</span>
-                <button type="button" className="btn-cancel-link" disabled={busy !== null} onClick={() => handleGuest(event.id, guest.id)}>Ta bort</button>
+                <button type="button" className="btn-cancel-link" disabled={busy !== null} onClick={() => handleGuest(event.id, guest.id, guest.signup_id)}>Ta bort</button>
               </li>)}
             </ul>}
-            <form onSubmit={e => { e.preventDefault(); handleGuest(event.id) }}>
+            {isSignedUp && <form onSubmit={e => { e.preventDefault(); handleGuest(event.id) }}>
               <label htmlFor={`guest-${event.id}`}>Gästnamn</label>
               <input id={`guest-${event.id}`} required value={guestNames[event.id] || ''} maxLength={200} onChange={e => setGuestNames(prev => ({ ...prev, [event.id]: e.target.value }))} />
               <label htmlFor={`guest-email-${event.id}`}>Gästens e-post</label>
@@ -409,8 +423,23 @@ function EventsTab({ user, onRequireLogin }) {
               <label htmlFor={`guest-company-${event.id}`}>Företag (valfritt)</label>
               <input id={`guest-company-${event.id}`} maxLength={200} value={guestCompanies[event.id] || ''} onChange={e => setGuestCompanies(prev => ({ ...prev, [event.id]: e.target.value }))} />
               <button className="btn-signup" disabled={busy !== null} type="submit">Lägg till gäst</button>
-            </form>
-            <small>Gästen läggs direkt till och räknas som en deltagare.</small>
+            </form>}
+            {isSignedUp && <small>Gästen läggs direkt till och räknas som en deltagare.</small>}
+          </div>
+        )}
+        {isAdmin && !isPast && (waiting.length > 0 || eventGuests.length > 0) && (
+          <div className="event-guests event-admin-roster">
+            <strong>Administrera deltagare</strong>
+            {waiting.length > 0 && <p role="status">{waiting.length} {waiting.length === 1 ? 'medlem' : 'medlemmar'} kunde inte anmälas automatiskt eftersom mötet var fullbokat. Öka maxantalet vid behov och be dem anmäla sig själva.</p>}
+            {waitingMembers.length > 0 && <p>Ej automatiskt anmälda: {waitingMembers.map(member => member.name).join(', ')}</p>}
+            {eventGuests.length > 0 && <ul>
+              {eventGuests.map(person => <li key={`${person.signup_id}-${person.id}`}>
+                <span>{person.name} · Gäst</span>
+                <button type="button" className="btn-cancel-link" disabled={busy !== null} onClick={() => handleGuest(event.id, person.id, person.signup_id)}>
+                  Ta bort gäst
+                </button>
+              </li>)}
+            </ul>}
           </div>
         )}
       </article>

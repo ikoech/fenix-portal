@@ -53,7 +53,10 @@ export async function downloadDocument(authHeader, document) {
   const data = response.headers.get('content-type')?.includes('application/json')
     ? await response.json().catch(() => null)
     : null
-  if (!response.ok) throw new Error(data?.message || `Dokumentet kunde inte hämtas (${response.status}).`)
+  if (!response.ok) {
+    const message = String(data?.code || '').startsWith('fenix_') ? data?.message : null
+    throw new Error(message || `Dokumentet kunde inte hämtas (${response.status}).`)
+  }
   if (data?.redirect_url) return data.redirect_url
 
   const blob = await response.blob()

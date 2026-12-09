@@ -1,7 +1,7 @@
 export function LoadingIndicator({ className = '' }) {
   return (
     <p className={`portal-loading${className ? ` ${className}` : ''}`} role="status" aria-live="polite">
-      Loading...
+      Laddar...
     </p>
   )
 }

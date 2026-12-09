@@ -20,14 +20,24 @@ its ACF field group and publish an entry with a publicly accessible PDF URL.
 Google Drive file links use Drive's download endpoint; for other external PDFs,
 downloads depend on the hosting server and browser.
 
-Event signups and guest rosters require a signed-in member. In Events, sign up
-before adding or removing guests. On the start page, use “Skriv ut / spara som
-PDF” to print the selected event roster or save it as a PDF in the print dialog.
-New guests require a name and email address. Guest emails are visible to signed-in
-members in the roster and printout; older guests may have no email. The portal
-stores these addresses but does not send invitation emails.
-Cancelled signups remain in the printout; signing up again creates a fresh
-signup without automatically restoring its previous guests.
+Published upcoming meetings with a valid date automatically sign up users in
+the member directory, including administrators. Existing cancellations and
+reported absences are preserved. The hourly WordPress cron and roster/guest
+requests process new meetings and members. If capacity is reached, remaining
+members are listed as not automatically signed up for administrators in Events.
+Admins can increase capacity and notify those members to sign up themselves;
+later vacancies are not automatically filled by those members.
+
+Members can cancel their own signup; their guests remain registered and can
+still be removed by the host or an administrator. Members manage their own
+signups in Events. The public guest registration continues to require an
+attending member as host and an available place.
+When reporting an absence, members can optionally enter the name of the person
+representing their company; the substitute does not need to be a member.
+New guests require a name and email address. Guest emails are visible to
+signed-in members in the roster and printout; older guests may have no email.
+Cancelled member signups remain in the printout. Previously cancelled guest
+registrations are not restored by this change.
 
 ## Membership applications
 
@@ -77,13 +87,12 @@ Run `php tests/member-profiles.php` for isolated profile-update tests.
 Run `php tests/password-change.php` for isolated password-change tests.
 Run `php tests/applications.php` for the isolated application workflow tests.
 
-## Deploying guest approval and member exports
+## Deploying guest signups and member exports
 
 Deploy the updated `fenix-event-signups.php` and `fenix-member-profiles.php`
 must-use plugins together with the rebuilt frontend. Existing guest records
-without a status are treated as active, so no guest-data migration is needed.
-New guests remain pending and do not consume capacity until an administrator
-approves them. The member export reads `company`, `expertise`, and
+without a status are treated as active. New guest signups are active and count
+toward capacity. The member export reads `company`, `expertise`, and
 `specific_search` from user meta; members can add or update those fields in
 their profile. Company remains optional as in the existing form. Expertise and
 specific search allow up to 1,000 UTF-16 code units each and preserve line
@@ -104,13 +113,9 @@ Accounts follow the existing WordPress user directory: WordPress users do not
 have a published/draft status. CSV includes a UTF-8 BOM for spreadsheet
 compatibility and prefixes formula-like cells with an apostrophe for safety.
 
-To check the approval flow, sign in as a member and add a guest to an event.
-The guest appears as “Väntar på godkännande”. Sign in as an administrator,
-open Admin, and approve or reject the guest under “Gäster som väntar på
-godkännande”. The guest disappears from that list. An approved guest counts
-toward event capacity; a rejected guest remains in the event roster as
-“Avvisad” and does not count toward capacity. Try both actions with separate
-guests, and test that approving a guest for a full event reports the error.
+To check the guest flow, add a guest as a signed-up member, then cancel the
+member's signup. The guest remains on the roster and counts toward capacity.
+Check that the host or an administrator can remove the guest separately.
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

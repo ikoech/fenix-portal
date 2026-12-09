@@ -62,6 +62,34 @@
   border-radius: 4px;
 }
 
+.document-file-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.form-group .document-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+}
+
+.form-group .document-file-button {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.document-file-picker:focus-within .document-file-button {
+  outline: 2px solid #2c3e50;
+  outline-offset: 2px;
+}
+
 .upload-form button {
   background: #F5A623;
   color: white;

@@ -38,7 +38,7 @@ export async function fetchEventSignupSummary(authHeader) {
   return summary
 }
 
-export async function reportEventAbsence(authHeader, eventId, substituteId = 0) {
+export async function reportEventAbsence(authHeader, eventId, substituteName = '') {
   if (!authHeader) throw new Error('Du är inte inloggad. Logga in och försök igen.')
 
   const res = await fetch(`${FENIX_API}/event-absences`, {
@@ -49,7 +49,7 @@ export async function reportEventAbsence(authHeader, eventId, substituteId = 0) 
     },
     body: JSON.stringify({
       event_id: eventId,
-      substitute_id: substituteId
+      substitute_name: substituteName.trim()
     })
   })
   const data = await res.json().catch(() => null)
@@ -69,7 +69,7 @@ export async function deleteEventAbsence(authHeader, eventId) {
   return data
 }
 
-export async function createEventSignup(authHeader, eventId) {
+export async function createEventSignup(authHeader, eventId, memberId) {
   const res = await fetch(SIGNUPS_API, {
     method: 'POST',
     headers: {
@@ -77,7 +77,8 @@ export async function createEventSignup(authHeader, eventId) {
       'Authorization': authHeader
     },
     body: JSON.stringify({
-      event_id: eventId
+      event_id: eventId,
+      ...(memberId ? { member_id: memberId } : {})
     })
   })
   if (!res.ok) {
